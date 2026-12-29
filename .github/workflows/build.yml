@@ -129,6 +129,7 @@ jobs:
           api-level: 30 # this image can translate ARM apps; the Android 13 one can't
           target: google_apis
           arch: x86_64
+          profile: pixel # big enough to be set to the Thor's 1920x1080
           ram-size: 4096M
           disk-size: 14G
           script: bash runners-test/emulator.sh
@@ -153,6 +154,7 @@ jobs:
           api-level: 33
           target: google_apis
           arch: x86_64
+          profile: pixel # big enough to be set to the Thor's 1920x1080
           ram-size: 4096M
           disk-size: 12G
           script: bash runners-test/emulator13.sh

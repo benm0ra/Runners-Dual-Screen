@@ -3,18 +3,19 @@ say "updating the app from inside"
 C=/sdcard/Android/data/$P/cache/upstream-update; INSTALLER="update|install"
 installed() { adb shell dumpsys package $P | grep -m1 lastUpdateTime | tr -d '\r'; }
 where() { adb shell dumpsys activity activities | grep -E "ResumedActivity|topResumed" | sort -u; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | sort -u; }
-stuck() { bad "$1"; ui texts; where; adb shell "ls -l $C; grep -o 'name=\"update[^/]*' $X"; adb logcat -d | grep -iE "START u0|ActivityTaskManager|PackageInstaller|Runners |$P" | tail -40 | cut -c1-260; }
+stuck() { bad "$1"; ui texts; where; adb shell "ls -l $C; grep -o 'name=\"update[^/]*' $X"; adb logcat -d | grep -iE "START u0|ActivityTaskManager|PackageInstaller|Runners |$P" | grep -v 'ConnectivityService\|NetworkFactory\|PhoneSwitcher' | tail -40 | cut -c1-420; }
 launcher() { adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity > /dev/null; }
 # stands in for a finished download: this same APK, listed as version 9.9
 adb shell am force-stop $P
-adb shell mkdir -p $C; adb push "$APK" $C/runners-9.9-alpha.apk > /dev/null
+# Pushing it straight there would label the file in a way that the app isn't allowed to read, so copy it on the device.
+adb push "$APK" /data/local/tmp/next.apk > /dev/null; adb shell "mkdir -p $C; cp /data/local/tmp/next.apk $C/runners-9.9-alpha.apk; rm /data/local/tmp/next.apk"
 adb shell "chown -R \$(stat -c %u $DATA/files) $C; chmod -R 777 $C" 2>/dev/null
 SIZE=$(stat -c %s "$APK")
 adb shell "sed 's#<string name=\"update\">[^<]*</string>##; s#</map>#<string name=\"update\">{\&quot;version\&quot;:\&quot;9.9-alpha\&quot;,\&quot;size\&quot;:$SIZE}</string></map>#' $X > /data/local/tmp/g.xml && cat /data/local/tmp/g.xml > $X"
 adb shell appops set $P REQUEST_INSTALL_PACKAGES default
 WAS=$(installed); adb logcat -c
 launcher; sleep 12
-ui texts; where; adb shell dumpsys input | grep -E "^ +[0-9]+: name=|frame=" | cut -c1-330 | head -30
+adb shell ls -lZ $C; ui texts; where
 ui tap "skip|hide|later" 3 > /dev/null # a question about the last run, or setup
 ui tap "setup.*" && ui tap "install it" || stuck "The update card isn't there."
 

@@ -3,8 +3,7 @@
 # then launches a stand-in Windows program the way a person would. It can't show how the game performs: that needs the Thor's own chip.
 . runners-test/lib.sh
 GAME=/sdcard/RunnersDualScreen/games/alpha
-adb shell wm size 1920x1080; adb shell wm density 400
-adb shell settings put global overlay_display_devices 1240x1080/400
+two_screens
 adb install -g Runners-Dual-Screen.apk || exit 1
 adb root; adb wait-for-device; adb logcat -G 16M; adb logcat -c
 adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity
