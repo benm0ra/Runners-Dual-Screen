@@ -104,6 +104,15 @@ final class Engine {
         } catch (Exception e) { fail("Setup stopped: " + e.getMessage(), changed); }
     }
 
+    /** Drivers that can really be used on this device: its own, the one in the APK, and any that were added. */
+    static org.json.JSONArray drivers(Context c) {
+        AdrenotoolsManager m = new AdrenotoolsManager(c);
+        org.json.JSONArray all = new org.json.JSONArray().put("System");
+        if (m.isFromResources(DefaultVersion.WRAPPER_ADRENO)) all.put(DefaultVersion.WRAPPER_ADRENO);
+        for (String id : m.enumarateInstalledDrivers()) all.put(id);
+        return all;
+    }
+
     /** Returns the installed driver's name, or "" if the zip isn't a driver. */
     static String installDriver(Context c, File zip) {
         String id = new AdrenotoolsManager(c).installDriver(Uri.fromFile(zip));

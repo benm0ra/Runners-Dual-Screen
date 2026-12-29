@@ -58,7 +58,7 @@ const pick=(s,keys)=>keys.reduce((o,k)=>(o[k]=s[k],o),{});
 /* Only accepts known settings with sensible values, because tunes can come from other people. */
 function cleanTune(raw){
  const o={},ok={resolution:v=>/^(854x480|960x540|1280x720|1920x1080)$/.test(v),fps:v=>[0,30,40,60].includes(v),
-  preset:v=>/^(COMPATIBILITY|INTERMEDIATE|PERFORMANCE|EXTREME)$/.test(v),dxvk:v=>/^(2\.3\.1|1\.10\.3)$/.test(v),
+  preset:v=>/^(COMPATIBILITY|INTERMEDIATE|PERFORMANCE|EXTREME)$/.test(v),dxvk:v=>/^(2\.3\.1|1\.10\.3|wined3d)$/.test(v),
   driver:v=>typeof v==="string"&&/^[\w .()+-]{1,60}$/.test(v)};
  for(const k in DEFAULTS){if(!raw||!(k in raw)||k==="extraArgs")continue;
   if(ok[k]?ok[k](raw[k]):typeof raw[k]==="boolean")o[k]=raw[k];}
@@ -118,4 +118,57 @@ function autoResult(a){
  const cap=holds(a.best,a.target)?a.target:[60,40,30].find(c=>c<=a.target&&a.best.low>=c)||30;
  return Object.assign({},a.best.set,{fps:cap,frameGen:false,hud:a.orig.hud});
 }
-if(typeof module!=="undefined")module.exports={autoNew,autoTune,autoNext,autoTake,autoCrash,autoResult,holds,DEFAULTS,PROFILES,profileName,advise,cleanTune,tuneToText,textToTune,SLOW,CRASH,GLITCH,pick};
+/* ---- Finding settings that work: launches the game with one set after another until it runs ---- */
+const FIND_MAX=8,BUNDLED="turnip27.0.0";
+/* What every try starts from: nothing that trades safety for speed. */
+const SAFE={resolution:"1280x720",fps:30,preset:"COMPATIBILITY",dxvk:"1.10.3",bigCores:false,fastMemory:false,forceVulkan:false,sharpen:false,frameGen:false,lowLatency:false,threads:false,extraArgs:""};
+/* drivers are the ones that are really on this device. The person's own settings are never touched during the search. */
+function findNew(kind,tune,drivers){return{kind,orig:Object.assign({},DEFAULTS,tune),drivers:(drivers||[]).slice(),tries:[],on:true,got:false};}
+/* Most likely fix first. The first two are the safest settings on each driver, and the rest change one more thing. */
+function findList(f){
+ const has=d=>f.drivers.includes(d),name=d=>d==="System"?"AYN's own graphics driver":d===BUNDLED?"community graphics driver":"added driver "+d;
+ const own=["System",BUNDLED].filter(has),order=f.orig.driver==="System"?own.reverse():own; // start with the one that isn't failing now
+ const list=[],add=(id,set,text,spare)=>list.push({id,set,text,spare:spare||0});
+ const [a,b]=order.length?order:["System"];
+ add("safe:"+a,{driver:a},"safest settings, "+name(a));
+ if(b)add("safe:"+b,{driver:b},"safest settings, "+name(b));
+ add("new:"+a,{driver:a,dxvk:"2.3.1"},"newer graphics translator, "+name(a));
+ if(b)add("new:"+b,{driver:b,dxvk:"2.3.1"},"newer graphics translator, "+name(b));
+ for(const d of f.drivers.filter(d=>d!=="System"&&d!==BUNDLED).slice(0,2))add("safe:"+d,{driver:d},name(d));
+ // From here, use whichever driver got past the graphics stage, if one did.
+ const past=f.tries.find(t=>/^(safe|new):/.test(t.id)&&t.res&&t.code!=="graphics"&&t.code!=="engine"),best=past?{driver:past.set.driver,dxvk:past.set.dxvk}:{driver:a};
+ add("window",Object.assign({},best,{extraArgs:"-screen-fullscreen 0"}),"a window instead of full screen",1);
+ add("single",Object.assign({},best,{extraArgs:"-force-d3d11-no-singlethreaded"}),"another way to hand over drawing work",2);
+ add("vulkan",{driver:has(BUNDLED)?BUNDLED:a,forceVulkan:true},"direct graphics, without a translator");
+ add("basic",{driver:a,dxvk:"wined3d"},"basic graphics translator, which needs no Vulkan");
+ while(list.length>FIND_MAX){const s=Math.max(...list.map(x=>x.spare));list.splice(list.findIndex(x=>x.spare===s),1);}
+ return list;
+}
+/* The full settings of a try. The FPS counter is on because the app counts frames to tell a picture from an error message. */
+const findTune=(f,t)=>Object.assign({},f.orig,SAFE,t.set,{hud:true});
+/* Adds the next try and returns it, or ends the search. run is the id of its launch. */
+function findNext(f,run){
+ const t=f.on&&f.tries.length<FIND_MAX?findList(f).find(x=>!f.tries.some(y=>y.id===x.id)):null;
+ if(!t){f.on=false;return null;}
+ const next={id:t.id,text:t.text,set:Object.assign({},SAFE,t.set),run};
+ f.tries.push(next);
+ return next;
+}
+const findLast=f=>f.tries[f.tries.length-1];
+/* What to do after a launch, from what Android noted about it: "works", "failed", "stopped", "unsure" or "cut" when there is no answer. */
+function findTake(f,o){
+ const t=findLast(f);
+ if(!t)return "cut";
+ if(t.res)return t.res;
+ if(!o||String(o.run)!==String(t.run)||o.state==="running"&&(o.live||!o.drawn))return "cut";
+ t.res=o.state==="running"?"unsure":o.state;t.code=o.code||"";t.why=o.why||"";t.secs=o.secs||0;t.log=(o.log||[]).slice(0,24);
+ if(t.res==="works"){f.got=true;f.on=false;}
+ if(t.res==="stopped")f.on=false;
+ return t.res;
+}
+/* The person said whether the game showed up. */
+function findSay(f,ok,why){const t=findLast(f);t.res=ok?"works":"failed";t.why=ok?"":why||"It didn't run properly.";if(ok){f.got=true;f.on=false;}}
+/* The settings to keep. */
+const findKeep=f=>Object.assign({},findTune(f,findLast(f)),{hud:f.orig.hud});
+const findCount=f=>Math.min(FIND_MAX,findList(f).length);
+if(typeof module!=="undefined")module.exports={FIND_MAX,SAFE,findNew,findList,findTune,findNext,findTake,findSay,findKeep,findCount,findLast,autoNew,autoTune,autoNext,autoTake,autoCrash,autoResult,holds,DEFAULTS,PROFILES,profileName,advise,cleanTune,tuneToText,textToTune,SLOW,CRASH,GLITCH,pick};

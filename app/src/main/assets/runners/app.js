@@ -11,7 +11,7 @@ let tab = "profiles", dashHere = false, part = "", allowing = false, expOpen = f
 function load() {
   let d = {};
   try { d = JSON.parse(Native.getData() || "{}"); } catch (e) {}
-  d = Object.assign({ current: "alpha", tunes: {}, saved: [], drivers: [], memory: {}, good: {}, run: null, auto: null, dash: true, swap: false, log: [], memo: {}, custom: {}, music: true }, d);
+  d = Object.assign({ current: "alpha", tunes: {}, saved: [], drivers: [], memory: {}, good: {}, run: null, auto: null, find: null, dash: true, swap: false, log: [], memo: {}, custom: {}, music: true }, d);
   for (const k of KINDS) { d.tunes[k] = Object.assign({}, DEFAULTS, d.tunes[k]); d.memory[k] = d.memory[k] || {}; }
   return d;
 }
@@ -102,7 +102,7 @@ const PAGES = {
     return seg("resolution", "Resolution", "Lower is faster. The game's own menu may override it.", [["854x480", "480p"], ["960x540", "540p"], ["1280x720", "720p"], ["1920x1080", "1080p"]]) +
       seg("driver", "Graphics driver", "Start with Community. Try AYN's own if the picture breaks.", [["turnip27.0.0", "Community", "Turnip 27"], ["System", "AYN's own", "System"], ...D.drivers.map(d => [d, "Added", d])]) +
       `<div class="row"><button class="btn" data-act="addDriver">Add a driver</button>${D.drivers.includes(tune().driver) ? `<button class="btn" data-act="dropDriver">Forget ${esc(tune().driver)}</button>` : ""}</div>` +
-      seg("dxvk", "Graphics translator", "Try Older if the screen stays black.", [["2.3.1", "Newer", "2.3.1"], ["1.10.3", "Older", "1.10.3"]], "DXVK") +
+      seg("dxvk", "Graphics translator", "Try Older if the screen stays black.", [["2.3.1", "Newer", "2.3.1"], ["1.10.3", "Older", "1.10.3"], ...tune().dxvk === "wined3d" ? [["wined3d", "Basic", "WineD3D"]] : []], "DXVK") +
       sw("sharpen", "Sharpen", "Makes 480p and 540p look clearer for a small cost.", tune().sharpen) +
       sw("hud", "FPS counter", "", tune().hud);
   },
@@ -160,7 +160,7 @@ const SETUP = {
       `<div class="row" style="margin-top:8px"><button class="btn" data-act="track">${N.track ? "Change track" : "Choose a track"}</button></div>`;
   },
   help() {
-    return `<div class="step"><h3>If a build won't run well</h3><p class="note">Say what went wrong and get the next thing to try.</p><div class="row"><button class="btn main" data-act="rate">Get help with the last run</button></div></div>
+    return findPanel() + `<div class="step"><h3>If a build won't run well</h3><p class="note">Say what went wrong and get the next thing to try.</p><div class="row"><button class="btn main" data-act="rate">Get help with the last run</button></div></div>
       <div class="step"><h3>Ask someone else</h3><p class="note">The report lists your Thor, build and tune, plus the log of the last launch. It's also saved in RunnersDualScreen/logs.</p><div class="row"><button class="btn" data-act="report">Copy report</button></div></div>
       <div class="step"><h3>App version</h3><p class="note">${esc(N.update.current)}. ${N.update.version ? "Version " + esc(N.update.version) + " is available." : N.update.checked ? "No newer version when last checked, " + esc(when(N.update.checked)) + "." : "Not checked yet."}</p><div class="row"><button class="btn" data-act="updateCheck">Check for app updates</button></div></div>
       <div class="step"><h3>Advanced</h3><p class="note">Touch controls and other options live in the Winlator engine that runs the games.</p><div class="row"><button class="btn" data-act="engineSettings">Open engine settings</button></div></div>`;
@@ -285,6 +285,7 @@ const MARK = { good: "Ran well", slow: "Too slow", glitch: "Broken picture", cra
 const away = isDash ? `<button class="btn" data-act="closeDash">Put the phone away</button>` : "";
 const PHONE = {
   home() {
+    if (finding()) return findPage();
     const s = tune(), n = posts()[0], now = profileName(s, D.saved), quick = (kept() ? [[{ name: "Custom" }, "c", ""]] : []).concat(D.saved.slice(0, 2).map((p, i) => [p, i, 1]), PROFILES.map((p, i) => [p, i, ""])).slice(0, 6);
     return `<h1>${TITLE[D.current]}</h1><p>${esc(summary(s))}</p>${N.itch[D.current].update ? `<p class="hot">Update ready. It's under Setup on the other screen.</p>` : ""}
       <div class="picks">${KINDS.map(k => `<button class="btn" data-build="${k}" aria-pressed="${D.current === k}">${TITLE[k]}</button>`).join("")}</div>
@@ -294,6 +295,7 @@ const PHONE = {
   },
   run() {
     const b = N.battery;
+    if (finding()) return findPage();
     if (!running()) {
       const l = D.log[0];
       return `<h1>Parked</h1><div class="gauges"><div><b>${b.level}%</b><span>${b.charging ? "Charging" : "Battery"}</span></div><div><b>${b.temp.toFixed(0)}°C</b><span>Battery heat</span></div></div>
@@ -302,7 +304,7 @@ const PHONE = {
     }
     if (D.run.auto) return testPage();
     const mins = Math.max(0, Math.floor((Date.now() - D.run.at) / 60000)), left = batteryLeft(mins);
-    return `<h1>${TITLE[D.run.kind]}</h1><p>${esc(summary(D.run.settings || tune()))}</p>
+    return `<h1>${TITLE[D.run.kind]}</h1><p>${esc(summary(D.run.settings || tune()))}</p>${D.find && D.find.got && !D.find.told ? `<p class="hot">These settings work, so they're saved.</p>` : ""}
       <div class="gauges"><div><b>${mm(mins)}</b><span>This run</span></div><div><b>${b.temp.toFixed(0)}°C</b><span>${b.temp >= 43 ? "Running hot, turn up the fan" : "Battery heat"}</span></div></div>
       ${left ? `<p>Battery ${left}.</p>` : ""}<p class="say">"How's it running?"</p>${runButtons()}${away}`;
   },
@@ -332,7 +334,7 @@ function endRun(fresh) {
   if (!running()) return;
   const r = D.run, end = fresh && r.seen && Date.now() - r.seen > 180000 ? r.seen : Date.now(); // if the app was killed, trust the last minute we saw
   r.on = false;
-  if (end - r.at > 8000) D.log = [{ k: r.kind, at: r.at, mins: Math.floor((end - r.at) / 60000), tune: r.auto ? "Auto Tune test" : summary(r.settings || D.tunes[r.kind]), res: r.res || "", used: r.level - N.battery.level, hot: Math.max(r.hot, N.battery.temp) }].concat(D.log).slice(0, 30);
+  if (end - r.at > 8000 && !r.find) D.log = [{ k: r.kind, at: r.at, mins: Math.floor((end - r.at) / 60000), tune: r.auto ? "Auto Tune test" : summary(r.settings || D.tunes[r.kind]), res: r.res || "", used: r.level - N.battery.level, hot: Math.max(r.hot, N.battery.temp) }].concat(D.log).slice(0, 30);
   save();
 }
 const runButtons = () => `<div class="runs"><button class="btn" data-run="good">Runs well</button><button class="btn" data-run="slow">Too slow</button><button class="btn" data-run="glitch">Picture is broken</button><button class="btn" data-run="crash">Crashed or stuck</button></div>`;
@@ -427,7 +429,9 @@ function beginSetup() { Native.setUpEngine(); N.engine = { ready: false, progres
 
 /* ---------- launching and learning ---------- */
 
+/* test is "auto" for an Auto Tune test and "find" for one try of the search. */
 function go(test) {
+  if (test !== "find" && D.find && D.find.on) { D.find.on = false; save(); } // launching by hand ends a search
   if (N.busy) return progress();
   if (!N.engine.ready) return engineSheet();
   if (!build().path || !build().ok) return startImport();
@@ -439,13 +443,114 @@ function go(test) {
   setTimeout(() => { c.className = ""; }, 1500);
 }
 function start(test) {
-  const before = D.run, s = test ? autoTune(D.auto) : tune();
-  D.run = { kind: D.current, at: Date.now(), asked: false, on: true, level: N.battery.level, hot: N.battery.temp, settings: Object.assign({}, s) };
-  if (test) D.run.auto = D.auto.id = String(Date.now());
+  if (test === "find") { D = load(); if (!finding()) return render(); D.current = D.find.kind; }
+  const back = test === "find" && outcome().live && findLast(D.find), at = back ? +back.run : Date.now(); // back to a try that's still open
+  const before = D.run, t = test === "find" ? back || findNext(D.find, String(at)) : null;
+  if (test === "find" && !t) return findOver();
+  const s = t ? findTune(D.find, t) : test ? autoTune(D.auto) : tune(), more = { runId: String(at), ask: !test };
+  D.run = { kind: D.current, at, asked: false, on: true, level: N.battery.level, hot: N.battery.temp, settings: Object.assign({}, s) };
+  if (t) { D.run.find = true; more.try = findTitle() + ": " + t.text; }
+  else if (test) more.sampleId = D.run.auto = D.auto.id = String(at);
   save();
-  const err = Native.launch(D.current, JSON.stringify(test ? Object.assign({ sampleId: D.auto.id }, s) : s), D.dash && !N.phoneClosed, D.swap);
+  const err = Native.launch(D.current, JSON.stringify(Object.assign({}, s, more)), D.dash && !N.phoneClosed, D.swap);
   if (err === "dash") { dashHere = true; page = "run"; render(); }
-  else if (err) { D.run = before; save(); tell("Couldn't start the game", err); }
+  else if (err) { D.run = before; if (t) { D.find.tries.pop(); D.find.on = false; } save(); render(); tell("Couldn't start the game", err); }
+}
+/* ---------- finding settings that work ---------- */
+
+const finding = () => !!(D.find && D.find.on);
+const findTitle = () => "Try " + D.find.tries.length + " of " + findCount(D.find);
+const outcome = () => { try { return JSON.parse(Native.outcome() || "{}"); } catch (e) { return {}; } };
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+const TRIED = { works: "Works", failed: "Didn't work", stopped: "Stopped", unsure: "Closed early", cut: "Interrupted" };
+const findWhat = "It starts the game again and again with different settings, up to 8 times, and stops at the first that runs. Each try takes one to three minutes. Your own settings are kept, and you can stop at any time.";
+function findPanel() {
+  const f = D.find && D.find.kind === D.current ? D.find : null, b = build(), on = finding() && f;
+  if (!b.path || !b.ok) return "";
+  const list = f && f.tries.length ? `<ol class="tests">${f.tries.map(t => `<li class="${t.res === "failed" ? "out" : ""}"><b>${esc(cap(t.text))}</b><span>${TRIED[t.res] || "Trying"}</span></li>`).join("")}</ol>` : "";
+  return `<div class="step"><h3>If the game won't start${on ? ` <small>${f.tries.length ? findTitle() : "Starting"}</small>` : ""}</h3><p class="note">${on ? "Looking for settings that work." : f && f.got ? "Found settings that work, and they're in use." : f && f.tries.length ? "The last search found nothing that works. Copy report lists every try." : "The app can look for settings that work by itself. " + findWhat}</p>${list}
+    <div class="row">${on ? `<button class="btn main" data-act="findGo">Carry on</button><button class="btn" data-act="findStop">Stop looking</button>` : `<button class="btn main" data-act="find">${list ? "Search again" : "Find settings that work"}</button>${f && f.got ? `<button class="btn" data-act="findUndo">Put my old settings back</button>` : ""}`}</div></div>`;
+}
+/* On the phone during the whole search. */
+function findPage() {
+  const f = D.find, t = findLast(f), o = running() ? outcome() : {}, stop = `<button class="btn" data-act="findStop">Stop looking</button>`;
+  const now = !t ? "Starting the first try." : t.res || o.state === "failed" ? "That didn't work. Trying the next one." : o.state === "stopped" ? "Stopping." : o.drawn ? "It drew something. Checking that it keeps running." : "Waiting for the first picture" + (o.secs ? ", " + o.secs + " seconds so far." : ".");
+  return `<h1>${t ? findTitle() : "Looking"}</h1><p>${t ? esc(cap(t.text)) : ""}</p><p class="say">"Let me try a few things."</p><p>${now}</p><p>The game may open and close a few times. You don't need to do anything.</p>${stop}`;
+}
+function findStart() {
+  let drivers = [];
+  try { drivers = JSON.parse(Native.drivers()); } catch (e) {}
+  D.find = findNew(D.current, tune(), drivers);
+  save(); render(); go("find");
+}
+let findTimer = 0;
+const findHush = () => { clearInterval(findTimer); findTimer = 0; };
+/* Says what comes next and goes on by itself, so nobody has to stay with it. */
+function findNextSheet() {
+  const f = D.find, next = f.tries.length < FIND_MAX && findList(f).find(x => !f.tries.some(t => t.id === x.id)), last = findLast(f);
+  if (!next) return findOver();
+  let left = 6;
+  const count = () => "Starting in " + left + " seconds.";
+  sheet(`<h2>Try ${f.tries.length + 1} of ${findCount(f)}</h2><p>${esc(cap(next.text))}.</p><p class="note">${esc(last && last.why ? "Last try: " + last.why + " " : "")}<span id="left">${count()}</span></p><div class="row"><button class="btn main" data-s="0">Try it now</button><button class="btn" data-s="1">Stop looking</button></div>`, () => layer.onpick(1));
+  layer.onpick = i => { findHush(); shut(); D = load(); if (+i === 0) finding() ? go("find") : render(); else ACT.findStop(); };
+  findHush();
+  findTimer = setInterval(() => { if (--left > 0) $("#left").textContent = count(); else layer.onpick(0); }, 1000);
+}
+/* Back from a try, or the app was opened in the middle of a search. */
+function findReturn() {
+  const f = D.find, o = outcome();
+  if (D.run && D.run.find) D.run.asked = true;
+  D.current = f.kind; tab = "setup"; part = "help";
+  const res = f.tries.length ? findTake(f, o) : "cut";
+  save(); render();
+  if (res === "works") return findWorked(true);
+  if (res === "failed") return findNextSheet();
+  if (res === "stopped") return findStopped();
+  if (res === "unsure") return choose("Did the game show up?", "It drew something, then it was closed. The settings were: " + findLast(f).text + ".", ["Yes, keep these settings", "No, try the next ones", "Stop looking"], i => {
+    if (i === 2) return ACT.findStop();
+    findSay(D.find, i === 0); save();
+    i === 0 ? findWorked(true) : findNextSheet();
+  });
+  // The game is still open behind this, or the app was closed in the middle.
+  choose(o.live ? "The game is still open" : "The search was interrupted", o.live ? "The app is still trying settings in it." : f.tries.length + " of " + findCount(f) + " tried so far.", [o.live ? "Go back to it" : "Carry on", "Stop looking"], i => {
+    if (i) return ACT.findStop();
+    D = load();
+    if (!o.live && f.tries.length) { findSay(D.find, false, "The app was closed during this try."); save(); } // on to the next, in case this one closed it
+    go("find");
+  });
+}
+/* Keeps the settings. The game may still be running, so the talking waits until it's closed. */
+function findWorked(back) {
+  const f = D.find, k = f.kind;
+  if (!f.kept) {
+    const s = findKeep(f), set = Object.assign({}, s);
+    delete set.extraArgs; delete set.hud;
+    f.kept = true;
+    D.tunes[k] = s; D.good[k] = Object.assign({}, s); D.memory[k].last = null;
+    D.saved = D.saved.filter(p => p.name !== "Found to work" && !same(s, p.set)); D.saved.unshift({ name: "Found to work", set });
+    if (D.run && D.run.find) D.run.find = false;
+  }
+  if (back) f.told = true;
+  save(); render();
+  if (back) choose("Found settings that work", TITLE[k] + " ran with this: " + findLast(f).text + ". It's in use now, and saved under Profiles. These settings are safe but slow, so Auto Tune is a good next step.", ["Launch", "Auto Tune", "Close"], i => { if (i === 0) go(); if (i === 1) { tab = "speed"; render(); ACT.autoStart(); } });
+}
+function findOver() {
+  const n = D.find.tries.length;
+  D.find.on = false; save(); render();
+  choose("None of them worked", "The game didn't run with any of the " + n + " sets of settings. Your own settings are as they were. Copy the report and send it for help. It lists every try and what went wrong.", ["Copy report", "Close"], i => { if (!i) report(); });
+}
+function findStopped() { tell("Search stopped", "Your own settings are as they were. You can start again under Setup, Help."); }
+/* A normal launch that never drew anything. Returns false when that isn't what happened. */
+function startFailed() {
+  const o = outcome(), r = D.run;
+  if (!r || r.auto || r.find || String(r.at) !== String(o.run) || !(o.state === "failed" || o.state === "stopped" && o.secs >= 20)) return false;
+  r.asked = true; r.res = "crash";
+  if (D.log[0] && D.log[0].at === r.at) D.log[0].res = "crash";
+  D.current = r.kind;
+  save(); render();
+  if (o.find) { findStart(); return true; }
+  choose("The game didn't start", (o.why || "It was closed after " + o.secs + " seconds, before it drew anything.") + " The app can look for settings that work. " + findWhat, ["Find settings that work", "Copy report", "Close"], i => { if (i === 0) findStart(); if (i === 1) report(); });
+  return true;
 }
 /* ---------- Auto Tune ---------- */
 
@@ -480,7 +585,7 @@ function autoReturn() {
   if (s.id === a.id && s.state === "done") { const kept = autoTake(a, s); return autoNextSheet(text, Math.round(s.fps) + " FPS on average, dipping to " + s.low + (a.runs.length < 2 ? ". The next tests are compared with this." : kept ? ". That helped, so it stays." : ". That didn't help, so it's undone.")); }
   save(); render();
   choose("That test has no result", "It needs a full minute of driving after you tap Start. What happened?", ["I quit early, try again", "It crashed or got stuck", "Stop Auto Tune"], i => {
-    if (i === 0) return go(true);
+    if (i === 0) return go("auto");
     if (i === 2) return ACT.autoStop();
     const m = D.memory[a.kind], id = D.auto.trying.id;
     autoCrash(D.auto);
@@ -492,7 +597,7 @@ function autoNextSheet(title, text) {
   const a = D.auto;
   if (a.done) return autoFinish();
   save(); render();
-  choose(title, text + " Next: " + a.trying.text + ".", ["Launch test " + (a.runs.length + 1), "Later", "Stop Auto Tune"], i => { if (i === 0) go(true); if (i === 2) ACT.autoStop(); });
+  choose(title, text + " Next: " + a.trying.text + ".", ["Launch test " + (a.runs.length + 1), "Later", "Stop Auto Tune"], i => { if (i === 0) go("auto"); if (i === 2) ACT.autoStop(); });
 }
 function autoFinish() {
   const a = D.auto;
@@ -508,6 +613,9 @@ function autoFinish() {
 }
 
 function askRun() {
+  if (finding()) return findReturn();
+  if (D.run && D.find && D.find.got && !D.find.told) { D.run.asked = true; return findWorked(true); }
+  if (startFailed()) return;
   if (D.run && D.run.auto) return autoReturn();
   if (D.run) { D.run.asked = true; save(); }
   const kind = D.run ? D.run.kind : D.current;
@@ -530,8 +638,9 @@ function rated(result) {
   const a = advise(result, s, m);
   save();
   if (!a) return choose(result === "slow" ? "That's every speed setting" : "Nothing left to try here", result === "slow" ? "Lower the graphics in the game's own menu next. A report helps with finding more." : "Copy a report and send it for help.", ["Copy report", "Close"], i => { if (!i) report(); });
-  choose(a.text, result === "slow" ? "This is the next best thing to try. If it causes problems, say so after the next run and it's undone." : "Try this, then launch again.", [isDash || dashHere ? "Use next time" : "Apply and launch", "Apply only", "Not now"].filter((l, i) => !((isDash || dashHere) && i === 1)), i => {
+  choose(a.text, result === "slow" ? "This is the next best thing to try. If it causes problems, say so after the next run and it's undone." : "Try this, then launch again.", [isDash || dashHere ? "Use next time" : "Apply and launch", "Apply only", "Not now", "Find settings that work"].filter((l, i) => !((isDash || dashHere) && (i === 1 || i === 3) || i === 3 && result !== "crash")), i => {
     const dash = isDash || dashHere;
+    if (i === 3) return ACT.find();
     if (i === (dash ? 1 : 2)) return;
     const s = D.tunes[k], m = D.memory[k]; // the page may have reloaded its data while the question was open
     if (a.undo) { m.bad = (m.bad || []).concat(a.id); m.last = null; }
@@ -560,10 +669,24 @@ const ACT = {
     choose("What should it aim for?", "Each test takes about three minutes with loading, and most cars need three to six. Plug in if you can, because tests run without a cap.", ["Steady 30", "40", "60", "Cancel"], i => {
       if (i > 2) return;
       D.auto = autoNew(D.current, tune(), [30, 40, 60][i], D.memory[D.current].bad);
-      save(); render(); go(true);
+      save(); render(); go("auto");
     });
   },
-  autoGo() { go(true); },
+  find() {
+    if (running() || N.playing) return toast("Quit the game first");
+    choose("Find settings that work?", findWhat, ["Start", "Cancel"], i => { if (!i) findStart(); });
+  },
+  findGo() { D = load(); finding() ? findReturn() : render(); },
+  findStop() {
+    findHush();
+    D = load();
+    if (outcome().live) { Native.stopTry(); return toast("Closing the game"); } // the rest happens when the app is back
+    if (D.find) D.find.on = false;
+    save(); render();
+    if (!isDash) findStopped(); else toast("Search stopped");
+  },
+  findUndo() { D.tunes[D.current] = Object.assign({}, DEFAULTS, D.find.orig); D.find = null; changed(); toast("Your old settings are back"); },
+  autoGo() { go("auto"); },
   autoStop() { if (!D.auto) return; if (D.auto.runs.some(r => r.kept)) return autoFinish(); D.auto = null; save(); render(); toast("Auto Tune stopped"); },
   sampleStart() { Native.sampleStart(); renderDash(); }, quitGame() { Native.quitGame(); toast("Closing the game"); },
   updateCheck() { working("Checking GitHub"); Native.updateCheck(false); },
@@ -681,7 +804,13 @@ window.onNative = (type, data) => {
     const was = running();
     D = load(); N = JSON.parse(Native.state());
     if (isDash && was !== running()) { page = ""; hudOff = false; demo = 0; }
+    if (findTimer && !finding()) { findHush(); shut(); render(); return findStopped(); } // stopped on the phone
     if (!layer.classList.contains("open") || isDash) render();
+    return;
+  }
+  if (type === "outcome") { // a try works, and the game is still running
+    D = load();
+    if (finding() && findLast(D.find) && findTake(D.find, outcome()) === "works") findWorked(false);
     return;
   }
   if (type === "phoneClosed") { refresh(); return toast("Phone put away. Turn it on again under Setup"); }
@@ -721,10 +850,11 @@ window.onNative = (type, data) => {
     if (!isDash && !dashHere) endRun();
     if (!isDash && D.dash && N.displays > 1) Native.companion(true, false); // it closes when you leave for another app
     render();
-    if (!isDash && !dashHere && D.run && !D.run.asked && Date.now() - D.run.at > 8000 && !layer.classList.contains("open")) askRun();
+    if (!isDash && !dashHere && D.run && !D.run.asked && (Date.now() - D.run.at > 8000 || /failed|stopped/.test(outcome().state)) && !layer.classList.contains("open")) askRun();
+    else if (!isDash && finding()) setTimeout(() => { if (finding() && !findTimer && !outcome().live && !layer.classList.contains("open")) askRun(); }, 8000); // the game never opened
   }
 };
-setInterval(() => { if ((isDash || dashHere) && page === "run" && running() && D.run.auto && !layer.classList.contains("open")) renderDash(); }, 1000);
+setInterval(() => { if ((isDash || dashHere) && page === "run" && running() && (D.run.auto || D.run.find) && !layer.classList.contains("open")) renderDash(); }, 1000);
 if (isDash) setInterval(refresh, 10000); else setInterval(() => { if (dashHere) refresh(); }, 10000);
 render();
 if (N.busy && !isDash) progress();
@@ -737,4 +867,7 @@ setInterval(() => { const c = $(".clock"); if (c && c.textContent !== clock()) c
 if (!isDash && D.dash && N.displays > 1) Native.companion(true, false);
 if (!isDash && !N.engine.ready) N.engine.progress < 0 ? beginSetup() : engineSheet();
 /* Quitting a game restarts the app, so a run that was still going is over by the time this loads. */
-if (!isDash && running() && !N.playing) { endRun(true); render(); if (N.engine.ready && !D.run.asked && Date.now() - D.run.at > 8000) askRun(); }
+if (!isDash && !N.playing && (running() || finding())) {
+  endRun(true); render();
+  if (N.engine.ready && !N.busy && (finding() || !D.run.asked && (Date.now() - D.run.at > 8000 || outcome().state === "failed"))) askRun();
+}

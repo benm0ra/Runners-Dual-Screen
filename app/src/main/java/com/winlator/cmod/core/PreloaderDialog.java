@@ -90,6 +90,22 @@ public class PreloaderDialog {
         }
     }
 
+    /** Runners Dual Screen: which settings are being tried, with a button to stop. */
+    public synchronized void showTry(String text, String stop, Runnable onStop) {
+        if (dialog == null) return;
+        setStatus(text);
+        TextView button = dialog.findViewById(R.id.LaunchStop);
+        button.setText(stop);
+        button.setVisibility(View.VISIBLE);
+        button.setOnClickListener(v -> { button.setEnabled(false); onStop.run(); });
+        button.requestFocus();
+    }
+
+    public synchronized void setStatus(String text) {
+        TextView status = dialog == null ? null : dialog.findViewById(R.id.LaunchStatus);
+        if (status != null) status.setText(text);
+    }
+
     private void applyImmersiveFullscreen(Window window) {
         if (window == null) return;
 

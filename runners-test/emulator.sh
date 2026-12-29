@@ -67,6 +67,33 @@ adb shell dumpsys activity processes | grep -i "anr" | head -5; grep -i "ANR in 
 adb shell "ls $DATA/no_backup/saves/alpha" | grep -q "save.zip" && say "progress was backed up when the game closed" || { echo "::error::No save backup."; adb shell "grep saveNote $X"; BAD=1; }
 sleep 10; expect "back in the launcher after the game" "MainActivity DashActivity"
 
+say "finding settings that work"
+# Nothing can run here, so every try fails. That shows the search surviving eight restarts, counting them, and ending by itself.
+find() { adb shell cat $X | sed 's/&quot;/"/g' | tr '\n' ' ' | grep -oE '"find":\{.*' | head -1; }
+tries() { find | grep -oE '"res":"'$1'"' | wc -l; }
+adb exec-out screencap -p > $O/find-offer.png
+adb shell input keyevent KEYCODE_BUTTON_A # "Find settings that work" is already chosen
+T=$SECONDS; SHOT=; while [ $((SECONDS-T)) -lt 420 ]; do
+  [ -z "$SHOT" ] && [ "$(who)" = XServerDisplayActivity ] && { sleep 1; adb exec-out screencap -p > $O/find-game.png; adb shell screencap -p -d "$(adb shell dumpsys SurfaceFlinger --display-id 2>/dev/null | sed -n '2s/Display \([0-9]*\).*/\1/p')" > $O/find-phone.png 2>/dev/null; SHOT=1; }
+  [ "$(tries failed)" -ge 8 ] && break; sleep 3; done
+sleep 12; adb exec-out screencap -p > $O/find-end.png
+find | grep -oE '"text":"[^"]*"|"res":"[^"]*"|"why":"[^"]*"' | cut -c1-120
+[ "$(tries failed)" = 8 ] && find | grep -q '"on":false' && say "eight tries, then it stopped by itself, after $((SECONDS-T)) seconds" || { echo "::error::The search ran $(tries failed) tries."; find | cut -c1-600; BAD=1; }
+expect "after the search" "MainActivity DashActivity"
+adb shell "sed 's/&quot;/\"/g' $X" | grep -oE '"tunes":\{"alpha":\{[^}]*\}' | grep -q '"dxvk":"2.3.1"' && say "the settings from before are untouched" || { echo "::error::The search changed the settings."; BAD=1; }
+adb shell input keyevent KEYCODE_BUTTON_A; sleep 4 # Copy report
+adb shell "grep -c '^Try ' /sdcard/RunnersDualScreen/logs/report.txt" | grep -q 8 && say "the report lists every try" || { echo "::error::The report doesn't list the tries."; BAD=1; }
+adb shell "grep -A6 '^Try 1' /sdcard/RunnersDualScreen/logs/report.txt" | cut -c1-200
+say "stopping a search from the phone"
+adb shell am force-stop $P; adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity > /dev/null; sleep 12
+[ "$(who)" = MainActivity ] || adb shell input -d 0 tap 700 60
+adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb shell input keyevent KEYCODE_BUTTON_A; sleep 35
+adb shell input keyevent KEYCODE_BUTTON_A; for i in $(seq 1 40); do [ "$(who)" = XServerDisplayActivity ] && break; sleep .3; done
+sleep 1.5; adb shell input -d 1 tap 620 590; sleep 30
+adb exec-out screencap -p > $O/find-stopped.png
+[ "$(tries stopped)" = 1 ] && [ "$(tries failed)" = 0 ] && find | grep -q '"on":false' && say "Stop on the phone ended it" || { echo "::error::Stop didn't end the search."; find | cut -c1-600; BAD=1; }
+adb logcat -d > $O/log.txt; crashed
+
 say "updating the app from inside"
 adb shell "grep -o 'update.checked[^/]*' $X" | grep -q 'value="[1-9]' && say "it asked the real GitHub page for a newer version" || { echo "::error::The update check didn't finish."; adb shell cat $X | cut -c1-600; BAD=1; }
 # stands in for a finished download: this same APK, listed as version 9.9

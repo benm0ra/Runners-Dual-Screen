@@ -412,6 +412,15 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
         @JavascriptInterface public void sampleStart() { FrameMeter.start(); }
         @JavascriptInterface public void quitGame() { RunLog.quit(); }
 
+        // ---- finding settings that work
+        /** How the launch that's running is going, or how the last one went. */
+        @JavascriptInterface public String outcome() {
+            String now = RunLog.outcome();
+            return now.isEmpty() ? prefs().getString("outcome", "{}") : now;
+        }
+        @JavascriptInterface public void stopTry() { RunLog.stopSearch(); }
+        @JavascriptInterface public String drivers() { return Engine.drivers(Screen.this).toString(); }
+
         @JavascriptInterface public String getData() { return prefs().getString("data", "{}"); }
         /** Saves, and tells the other screen so both always show the same thing. */
         @JavascriptInterface public void setData(String json) {
@@ -583,6 +592,11 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
 
                 Intent game = new Intent(Screen.this, com.winlator.cmod.XServerDisplayActivity.class)
                     .putExtra("runnersEdition", kind).putExtra("container_id", container).putExtra("shortcut_path", f.getPath()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                JSONObject o = new JSONObject(json);
+                String run = o.optString("runId");
+                game.putExtra("runId", run).putExtra("runExe", exe.getName()).putExtra("runAsk", o.optBoolean("ask"));
+                if (o.has("try")) game.putExtra("runTry", o.getString("try"));
+                prefs().edit().putString("outcome", new JSONObject().put("run", run).put("state", "running").toString()).commit(); // still there if the app is killed
                 CarFeed.start();
                 int second = otherThan(Display.DEFAULT_DISPLAY);
                 gameDisplay = swap && second >= 0 ? second : Display.DEFAULT_DISPLAY;
@@ -622,6 +636,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             try { r += exeOf(kind) == null ? "Not imported" : shortcut(kind, settings(json), container); }
             catch (Exception e) { r += e; }
             try {
+                r += LaunchWatch.history(new JSONObject(prefs().getString("data", "{}")).optJSONObject("find"));
                 r += RunLog.summary(new File(com.winlator.cmod.xenvironment.ImageFs.find(Screen.this).getRootDir(), "home/xuser-" + container + "/.wine"), exeOf(kind) == null ? null : exeOf(kind).getParentFile());
                 RunLog.dir().mkdirs();
                 Core.write(new File(RunLog.dir(), "report.txt"), r);
@@ -845,6 +860,13 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             live.keepAwake();
             live.send(type, data);
         } });
+    }
+
+    /** The app found settings that work while the game runs. Either page can save them. */
+    static void outcome() {
+        Screen s = live;
+        if (s == null || !s.ready) s = dash;
+        if (s != null) s.send("outcome", null);
     }
 
     void keepAwake() {

@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, next]
+    branches: [main, next, try-emu]
 permissions:
   contents: read
 concurrency:
@@ -30,15 +30,17 @@ jobs:
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
           PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node runners-test/shots.js shots
           node runners-test/autotune.js
-      - name: Import, itch.io and news tests
+          node runners-test/finder.js
+      - name: Import, itch.io, news and launch tests
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libandroid-json-java # Maven rate-limits GitHub's runners
           JSON=/usr/share/java/com.android.json.jar
           D=app/src/main/java/com/thorgarage/launcher; mkdir -p "$RUNNER_TEMP/c"
-          javac -d "$RUNNER_TEMP/c" -cp "$JSON" $D/Core.java $D/Itch.java $D/News.java $D/Updates.java runners-test/T.java runners-test/ItchTest.java runners-test/UpdateTest.java
+          javac -d "$RUNNER_TEMP/c" -cp "$JSON" $D/Core.java $D/Itch.java $D/News.java $D/Updates.java $D/LaunchWatch.java runners-test/T.java runners-test/ItchTest.java runners-test/UpdateTest.java runners-test/WatchTest.java
           java -cp "$RUNNER_TEMP/c:$JSON" T
           java -cp "$RUNNER_TEMP/c:$JSON" com.thorgarage.launcher.ItchTest
           java -cp "$RUNNER_TEMP/c:$JSON" com.thorgarage.launcher.UpdateTest
+          java -cp "$RUNNER_TEMP/c:$JSON" com.thorgarage.launcher.WatchTest
           javac -encoding UTF-8 -d "$RUNNER_TEMP/c" $D/FrameMeter.java $D/SaveVault.java runners-test/MeterTest.java runners-test/SaveVaultTest.java
           java -cp "$RUNNER_TEMP/c" com.thorgarage.launcher.MeterTest
           LC_ALL=C.UTF-8 java -cp "$RUNNER_TEMP/c" com.thorgarage.launcher.SaveVaultTest

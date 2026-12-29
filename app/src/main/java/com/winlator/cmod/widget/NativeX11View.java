@@ -95,6 +95,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
                     long frames = Long.parseLong(sample[1]);
                     long now = android.os.SystemClock.elapsedRealtime();
                     boolean changed = window != hudWindow;
+                    com.thorgarage.launcher.RunLog.frames(window != 0 && !changed && hudTime != 0 && frames >= hudFrames ? frames - hudFrames : 0);
                     if (window != 0) {
                         if (changed || !hudRenderer.equals(sample[2]) || !hudGpu.equals(sample[3])) {
                             if (hudMode == 2 && modernHud != null) {

@@ -575,7 +575,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         boolean removeLoadingBarWhenBootingGames = PreferenceManager.getDefaultSharedPreferences(this)
                 .getBoolean("remove_loading_bar_when_booting_games", false);
-        if (!removeLoadingBarWhenBootingGames) preloaderDialog.show(R.string.starting_up);
+        String settingsTry = getIntent().getStringExtra("runTry"); // Runners Dual Screen is looking for settings that work
+        if (!removeLoadingBarWhenBootingGames || settingsTry != null) preloaderDialog.show(R.string.starting_up);
+        if (settingsTry != null) preloaderDialog.showTry(settingsTry, "Stop looking", com.thorgarage.launcher.RunLog::stopSearch);
+        com.thorgarage.launcher.RunLog.loading(preloaderDialog::setStatus);
 
         inputControlsManager = new InputControlsManager(this);
         boolean useDisplayX = isDisplayXEnabled();
@@ -718,6 +721,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     extractGraphicsDriverFiles();
                 } catch (IllegalStateException error) {
                     Log.e("OpenGLDriver", "Driver startup failed", error);
+                    com.thorgarage.launcher.RunLog.broke(error.getMessage());
                     runOnUiThread(() -> {
                         android.widget.Toast.makeText(this, error.getMessage(), android.widget.Toast.LENGTH_LONG).show();
                         exit();
@@ -732,6 +736,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     throw new RuntimeException(e);
                 } catch (IllegalStateException e) {
                     Log.e("LudashiX11", "Display startup failed", e);
+                    com.thorgarage.launcher.RunLog.broke(e.getMessage());
                     runOnUiThread(() -> {
                         android.widget.Toast.makeText(this, e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
                         exit();
@@ -852,6 +857,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     public void onResume() {
         super.onResume();
         com.thorgarage.launcher.Screen.gameInFront(this);
+        com.thorgarage.launcher.RunLog.paused(false);
 
         if (!isInPictureInPictureMode()) {
             ProcessHelper.resumeAllWineProcesses();
@@ -869,6 +875,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         super.onPause();
 
         if (!isInPictureInPictureMode()) {
+            com.thorgarage.launcher.RunLog.paused(true);
             if (environment != null) {
                 if (xServerView != null) xServerView.onPause();
                 environment.onPause();
@@ -943,6 +950,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private void exit() {
         if (!exiting.compareAndSet(false, true)) return;
+        com.thorgarage.launcher.RunLog.closing();
         saveSidebarGraphicsState();
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID);
         boolean removeLoadingBar = PreferenceManager.getDefaultSharedPreferences(this)
@@ -996,7 +1004,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     break;
                 }
             }
-            com.thorgarage.launcher.SaveBridge.onGameExit(this, container, getIntent().getStringExtra("runnersEdition"));
+            if (com.thorgarage.launcher.RunLog.worthBackup()) com.thorgarage.launcher.SaveBridge.onGameExit(this, container, getIntent().getStringExtra("runnersEdition"));
             if (shortcut != null && GameSaveManager.shouldAutoBackup(this, shortcut)) {
                 GameSaveManager.BackupResult saveResult = GameSaveManager.backup(shortcut, true);
                 if (saveResult.ok) {
@@ -1023,7 +1031,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
         if (taskManagerSidebar != null) taskManagerSidebar.stop();
         // Swiped away in Recents while the launcher keeps this process alive: clean up as if the person had chosen Exit.
-        if (isFinishing() && environment != null && exiting.compareAndSet(false, true)) finishExitAfterSteam();
+        if (isFinishing() && environment != null && exiting.compareAndSet(false, true)) {
+            com.thorgarage.launcher.RunLog.closing();
+            finishExitAfterSteam();
+        }
         if (ownsPrefixLease && environment == null && container != null) {
             com.winlator.cmod.core.ContainerSessionGate.stop(container.id);
             ownsPrefixLease = false;

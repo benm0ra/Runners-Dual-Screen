@@ -50,6 +50,23 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="7dp"
             android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/LaunchStop"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/launch_stop"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:minHeight="48dp"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:textColor="@color/launch_stop_text"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 
     <com.google.android.material.progressindicator.LinearProgressIndicator

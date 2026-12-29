@@ -2,9 +2,12 @@ package com.thorgarage.launcher;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import org.json.JSONException;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
@@ -14,7 +17,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Keeps what Windows, DXVK and the game said during the last run, so a launch that fails can be explained. */
+/** Keeps what Windows, DXVK and the game said during the last run, and speaks up when a launch fails. */
 public final class RunLog implements com.winlator.cmod.core.Callback<String> {
     private static final long LIMIT = 700_000;
     private static final Handler UI = new Handler(Looper.getMainLooper());
@@ -25,14 +28,31 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
     private FileWriter out;
     private long written;
     private boolean drawn, over;
+    private final LaunchWatch watch;
+    private final Activity game;
+    private final String run, exe;
+    private final boolean trying, ask;
+    private volatile long pausedAt, paused;
+    private AlertDialog dialog;
+    private static com.winlator.cmod.core.Callback<String> loading;
+
+    private RunLog(Activity game) {
+        Intent i = game.getIntent();
+        this.game = game;
+        run = i.getStringExtra("runId") == null ? "" : i.getStringExtra("runId"); // empty when started from the engine's own screens
+        exe = i.getStringExtra("runExe") == null ? "" : i.getStringExtra("runExe");
+        trying = i.getStringExtra("runTry") != null;
+        ask = i.getBooleanExtra("runAsk", false);
+        watch = new LaunchWatch(exe, trying);
+    }
 
     static File dir() { return new File(Environment.getExternalStorageDirectory(), "RunnersDualScreen/logs"); }
     private static File first() { return new File(dir(), "last-run.txt"); }
     private static File rest() { return new File(dir(), "last-run-end.txt"); }
 
-    /** Starts a new log and, if the game still hasn't drawn after 90 seconds, offers a way out. */
+    /** Starts a new log and watches the launch. If it fails, offers a way out, or moves on when the app is trying settings. */
     public static RunLog start(final Activity game, final Runnable quit) {
-        final RunLog log = new RunLog();
+        final RunLog log = new RunLog(game);
         current = log;
         RunLog.quit = quit;
         try {
@@ -40,17 +60,132 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
             rest().delete();
             log.out = new FileWriter(first(), false);
         } catch (IOException e) { log.out = null; } // logging must never stop a launch
-        UI.postDelayed(new Runnable() { public void run() {
-            if (current != log || log.drawn || log.over || game.isFinishing() || game.isDestroyed()) return;
-            final Runnable again = this;
-            new Thread(new Runnable() { public void run() { processes(); } }).start();
-            new AlertDialog.Builder(game).setTitle("The game hasn't drawn anything yet")
-                .setMessage("It has been " + log.seconds() + " seconds. The first launch can take a few minutes, so waiting is fine.\n\nIf you stop, open Setup, Help, Copy report. It now says what went wrong.")
-                .setPositiveButton("Keep waiting", null).setNegativeButton("Stop", (d, w) -> quit.run())
-                .setOnDismissListener(d -> UI.postDelayed(again, 90_000)).show();
-        } }, 90_000);
+        Thread t = new Thread(new Runnable() { public void run() { log.follow(); } }, "RunWatch");
+        t.setDaemon(true);
+        t.start();
         return log;
     }
+
+    private void follow() {
+        while (current == this && !over) {
+            try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
+            if (pausedAt > 0) continue; // the clock and the game both stand still
+            scan();
+            if (pausedAt > 0) continue;
+            String was = watch.state(), now = watch.check(time());
+            if (now.equals(was)) {
+                if (dialog != null && watch.real()) UI.post(new Runnable() { public void run() { hideDialog(); } });
+                continue;
+            }
+            if (now.equals(LaunchWatch.FAILED)) processes();
+            decided();
+            if (now.equals(LaunchWatch.WORKS)) return;
+        }
+    }
+
+    /** Call after the watch made up its mind. */
+    private void decided() {
+        String s = watch.state();
+        note("Launch " + s + (watch.why().isEmpty() ? "" : ": " + watch.why()));
+        store(false);
+        if (s.equals(LaunchWatch.WORKS) && trying) { UI.post(new Runnable() { public void run() {
+            android.widget.Toast.makeText(game, "These settings work. They're saved.", android.widget.Toast.LENGTH_LONG).show();
+            Screen.outcome();
+        } }); }
+        if (!s.equals(LaunchWatch.FAILED) || over) return;
+        UI.post(new Runnable() { public void run() {
+            if (current != RunLog.this || game.isFinishing() || game.isDestroyed()) return;
+            if (trying) { say("That didn't work. Closing it to try the next settings"); quit.run(); }
+            else offer();
+        } });
+    }
+
+    private void offer() {
+        String code = watch.code();
+        boolean waiting = code.equals("quiet") || code.equals("slow");
+        AlertDialog.Builder b = new AlertDialog.Builder(game).setTitle(waiting ? "The game hasn't drawn anything yet" : "The game didn't start")
+            .setMessage(watch.why() + (waiting ? " The very first launch can take a few minutes, so waiting is fine." : "")
+                + (ask ? "\n\nThe app can look for settings that work. It starts the game again with different ones, up to 8 times, and stops at the first that runs. Your own settings are kept." : "\n\nIf you stop, open Setup, Help, Copy report. It says what went wrong."))
+            .setNegativeButton("Stop", (d, w) -> quit())
+            .setOnCancelListener(d -> keepWaiting());
+        if (ask) b.setPositiveButton("Find settings that work", (d, w) -> { store(true); quit(); }).setNeutralButton("Keep waiting", (d, w) -> keepWaiting());
+        else b.setPositiveButton("Keep waiting", (d, w) -> keepWaiting());
+        dialog = b.show();
+        android.view.View main = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (main != null) main.requestFocus(); // so A picks it on a controller
+    }
+
+    private void keepWaiting() { dialog = null; watch.again(time()); store(false); }
+    private void hideDialog() { if (dialog == null) return; try { dialog.dismiss(); } catch (Exception ignored) {} keepWaiting(); }
+
+    /** Milliseconds since the launch, without the time the game was paused. */
+    private long time() { long p = pausedAt; return (p > 0 ? p : System.currentTimeMillis()) - began - paused; }
+
+    /** Saved at once, because quitting the game ends this process. find means the person asked to look for settings. */
+    private void store(boolean find) {
+        if (run.isEmpty()) return;
+        try { game.getSharedPreferences("garage", Activity.MODE_PRIVATE).edit().putString("outcome", watch.json(run, time()).put("find", find).toString()).commit(); }
+        catch (JSONException ignored) {}
+    }
+
+    /** How the running launch is going, or "" when none is. */
+    static String outcome() {
+        RunLog log = current;
+        if (log == null || log.over || log.run.isEmpty()) return "";
+        try { return log.watch.json(log.run, log.time()).put("live", true).toString(); } catch (JSONException e) { return ""; }
+    }
+
+    // ---- what the game screen reports
+
+    /** The game screen went to the back or came to the front. In the back, all of Windows is stopped. */
+    public static void paused(boolean on) {
+        RunLog log = current;
+        if (log == null) return;
+        long now = System.currentTimeMillis(), since = log.pausedAt;
+        if (on && since == 0) log.pausedAt = now;
+        else if (!on && since > 0) { log.paused += now - since; log.pausedAt = 0; }
+    }
+
+    /** Where to show what's happening on the loading screen. */
+    public static void loading(com.winlator.cmod.core.Callback<String> screen) { loading = screen; }
+    private static void say(String text) { if (loading != null) loading.call(text); }
+
+    /** Pictures of the game's window, counted while the FPS counter is on. */
+    public static void frames(long count) {
+        RunLog log = current;
+        if (log != null) log.watch.frames(log.time(), count);
+    }
+
+    /** The person stops the search from either screen. */
+    public static void stopSearch() {
+        RunLog log = current;
+        if (log == null) return;
+        if (!log.watch.state().equals(LaunchWatch.WORKS)) { log.watch.stop(log.time()); log.store(false); }
+        UI.post(new Runnable() { public void run() { say("Stopping"); } });
+        quit();
+    }
+
+    /** The game screen is closing, whoever asked for it. */
+    public static void closing() {
+        RunLog log = current;
+        if (log == null || log.over) return;
+        String was = log.watch.state();
+        log.watch.closing(log.time());
+        if (!was.equals(log.watch.state())) log.store(false);
+    }
+
+    /** The engine couldn't get as far as starting Windows. */
+    public static void broke(String why) {
+        RunLog log = current;
+        if (log == null) return;
+        note("Couldn't start: " + why);
+        log.watch.broke(log.time(), why);
+        log.over = true;
+        log.store(false);
+    }
+
+    /** A try that never drew anything can't have progress to back up, and eight of them would push out the good backups. */
+    public static boolean worthBackup() { RunLog log = current; return log == null || !log.trying || log.watch.drew(); }
 
     /** Closes the running game the same way as its own Exit button. */
     static void quit() { if (quit != null) UI.post(quit); }
@@ -62,23 +197,34 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
         RunLog log = current;
         if (log == null || log.drawn) return;
         log.drawn = true;
+        log.watch.drawn(log.time());
         note("The game drew its first picture");
+        if (log.watch.state().equals(LaunchWatch.RUNNING)) log.store(false);
     }
 
     public static void ended(int code) {
         RunLog log = current;
         if (log == null) return;
         note("Windows closed with code " + code);
+        String was = log.watch.state();
+        log.watch.ended(log.time(), code);
         log.over = true;
+        if (!was.equals(log.watch.state())) log.decided();
     }
 
     public static void note(String what) {
         RunLog log = current;
-        if (log != null) log.write("[" + log.seconds() + "s] " + what);
+        if (log == null) return;
+        String line = "[" + log.seconds() + "s] " + what;
+        log.watch.note(line);
+        log.write(line);
     }
 
     @Override public void call(String line) {
-        if (line != null && !line.startsWith("_r_debug")) write(line.length() > 600 ? line.substring(0, 600) : line);
+        if (line == null || line.startsWith("_r_debug")) return;
+        if (line.length() > 600) line = line.substring(0, 600);
+        write(line);
+        watch.line(time(), line);
     }
 
     private synchronized void write(String line) {
@@ -90,6 +236,21 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
             out.flush();
             written += line.length() + 1;
         } catch (IOException e) { out = null; }
+    }
+
+    /** Looks for the game's own process and how much processor time all of Windows has used. */
+    private void scan() {
+        boolean alive = false;
+        long ticks = 0;
+        for (String pid : com.winlator.cmod.core.ProcessHelper.listRunningWineProcesses()) {
+            try {
+                String stat = line(new File("/proc/" + pid + "/stat"));
+                String[] f = stat.substring(stat.lastIndexOf(')') + 2).split(" ");
+                ticks += Long.parseLong(f[11]) + Long.parseLong(f[12]);
+                if (!f[0].equals("Z") && LaunchWatch.isGame(line(new File("/proc/" + pid + "/cmdline")), exe)) alive = true;
+            } catch (Exception ignored) {} // it closed while we looked
+        }
+        watch.processes(time(), alive, ticks);
     }
 
     /** T after a process name means it is paused, Z means it already died. */

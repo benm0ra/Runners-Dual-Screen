@@ -251,9 +251,10 @@ public final class Core {
 
     public static String unityArgs(Settings s) {
         String[] wh = s.resolution.split("x");
-        String a = "-screen-width " + wh[0] + " -screen-height " + wh[1] + " -screen-fullscreen 1";
-        if (s.forceVulkan) a += " -force-vulkan";
+        String a = "-screen-width " + wh[0] + " -screen-height " + wh[1];
         String extra = s.extraArgs.replaceAll("[\\r\\n]", " ").trim();
+        if (!extra.contains("-screen-fullscreen")) a += " -screen-fullscreen 1";
+        if (s.forceVulkan) a += " -force-vulkan";
         return extra.isEmpty() ? a : a + " " + extra;
     }
 
@@ -268,14 +269,15 @@ public final class Core {
         b.append("\n[Extra Data]\n");
         b.append("execArgs=").append(unityArgs(s)).append('\n');
         b.append("screenSize=").append(s.resolution).append('\n');
+        boolean basic = s.dxvk.equals("wined3d"); // Windows' own drawing, over the engine's OpenGL driver. The only path that doesn't need Vulkan
         if (!s.driver.isEmpty()) {
-            b.append("graphicsDriver=wrapper\n");
+            b.append("graphicsDriver=").append(basic ? "freedreno" : "wrapper").append('\n');
             b.append("graphicsDriverConfig=vulkanVersion=1.3;version=").append(cleanDriver(s.driver))
              .append(";blacklistedExtensions=;maxDeviceMemory=0;presentMode=mailbox;syncFrame=0;disablePresentWait=0")
              .append(";resourceType=auto;bcnEmulation=auto;bcnEmulationType=compute;bcnEmulationCache=0;gpuName=Device\n");
         }
-        b.append("dxwrapper=dxvk+vkd3d\n");
-        b.append("dxwrapperConfig=version=").append(s.dxvk).append(",framerate=").append(s.fps)
+        b.append("dxwrapper=").append(basic ? "wined3d" : "dxvk+vkd3d").append('\n');
+        b.append("dxwrapperConfig=version=").append(basic ? "1.10.3" : s.dxvk).append(",framerate=").append(s.fps)
          .append(",maxFrameLatency=").append(s.lowLatency ? "1" : "0")
          .append(",async=0,asyncCache=0,vkd3dVersion=None,vkd3dLevel=12_1,ddrawrapper=none,csmt=3")
          .append(",gpuName=NVIDIA GeForce GTX 480,videoMemorySize=2048,strict_shader_math=1")
