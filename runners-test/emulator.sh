@@ -22,6 +22,7 @@ done
 crashed
 adb shell "du -sh $DATA/files/imagefs; ls -a $DATA/files/imagefs/home; df -h /data"
 [ -n "$READY" ] || { echo "Setup didn't finish in 15 minutes."; grep -i "$P\|winlator\|imagefs" $O/log.txt | tail -60; exit 1; }
+adb shell ls $DATA/files/contents/adrenotools/turnip27.0.0 | grep -q "meta.json" && say "Turnip driver unpacked" || { echo "::error::Setup did not unpack the Turnip driver."; exit 1; }
 say "setup finished after $((SECONDS-T+20)) seconds"
 sleep 20
 
@@ -36,7 +37,7 @@ adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity; sleep 12
 focus() { adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp|mTopFocusedDisplayId"; adb shell dumpsys input | grep -A6 -E "FocusedDisplayId|FocusedWindows|FocusedApplications"; }
 launched() { adb shell "ls /sdcard/RunnersDualScreen/launch/" 2>/dev/null | grep -q desktop; }
 applog() { adb logcat -d --pid="$(adb shell pidof $P | tr -d '\r')" | cut -c1-300 | grep -v "HostConnection\|EGL_emulation\|gralloc" | tail -${1:-60}; }
-say "touching the phone, which must not take the controls"; adb shell input -d 1 tap 600 400; sleep 2
+say "touching the phone, which must not take the controls"; adb shell input -d 1 tap 620 22; sleep 2
 say "who has the controls"; focus
 adb shell dumpsys input | grep -A3 "FocusedWindows" | grep -q "MainActivity" || { echo "::error::The launcher doesn't have the controls."; BAD=1; }
 adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb exec-out screencap -p > $O/ready.png; adb shell input keyevent KEYCODE_BUTTON_A; sleep 8

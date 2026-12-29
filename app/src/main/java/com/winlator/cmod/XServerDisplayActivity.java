@@ -3124,13 +3124,22 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         extractOpenGLDriver(rootDir);
 
+        // Runners Dual Screen: a driver that won't load on this device used to crash here. Use the device's own instead.
+        String loadedVulkan = GPUInformation.getVulkanVersion(adrenoToolsDriverId, this);
+        if (!"System".equals(adrenoToolsDriverId) && !loadedVulkan.matches("\\d+\\.\\d+\\.\\d+.*")) {
+            Log.w("Runners", "Driver " + adrenoToolsDriverId + " didn't load, using the system driver");
+            adrenoToolsDriverId = "System";
+            loadedVulkan = GPUInformation.getVulkanVersion(adrenoToolsDriverId, this);
+        }
+
         if (!"System".equals(adrenoToolsDriverId)) {
             AdrenotoolsManager adrenotoolsManager = new AdrenotoolsManager(this);
             adrenotoolsManager.setDriverById(envVars, imageFs, adrenoToolsDriverId);
         }
 
         String vulkanVersion = graphicsDriverConfig.get("vulkanVersion");
-        String vulkanVersionPatch = GPUInformation.getVulkanVersion(adrenoToolsDriverId, this).split("\\.")[2];
+        String[] vulkanParts = loadedVulkan.split("\\.");
+        String vulkanVersionPatch = vulkanParts.length > 2 ? vulkanParts[2] : "0";
         vulkanVersion = vulkanVersion + "." + vulkanVersionPatch;
         envVars.put("WRAPPER_VK_VERSION", vulkanVersion);
 
