@@ -40,6 +40,8 @@ jobs:
     needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    outputs:
+      name: ${{ steps.key.outputs.name }}
     steps:
       - uses: actions/checkout@v4
         with: { submodules: recursive }
@@ -56,18 +58,26 @@ jobs:
       - run: bash .github/scripts/prepare-steam-launcher.sh
       - run: bash .github/scripts/prepare-gradle.sh
       - name: Signing key
+        id: key
         env:
           KEY: ${{ secrets.RUNNERS_KEYSTORE_B64 }}
           PASS: ${{ secrets.RUNNERS_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "$KEY" ] || [ -z "$PASS" ]; then echo "::error::Add the RUNNERS_KEYSTORE_B64 and RUNNERS_KEY_PASSWORD secrets under Settings, Secrets and variables, Actions."; exit 1; fi
-          printf %s "$KEY" | base64 -d > "$RUNNER_TEMP/key.jks"
+          if [ -n "$KEY" ] && [ -n "$PASS" ]; then
+            printf %s "$KEY" | base64 -d > "$RUNNER_TEMP/key.jks"
+            echo "name=Runners-Dual-Screen" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No signing secrets, so this build uses a throwaway key. It installs, but later versions can't update it."
+            PASS=$(openssl rand -hex 16); echo "::add-mask::$PASS"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/key.jks" -storepass "$PASS" -keypass "$PASS" -alias k -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Temporary"
+            echo "name=Runners-Dual-Screen-temporary-key" >> "$GITHUB_OUTPUT"
+          fi
+          echo "RUNNERS_KEY_PASSWORD=$PASS" >> "$GITHUB_ENV"
       - name: Build
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RUNNERS_KEYSTORE: ${{ runner.temp }}/key.jks
-          RUNNERS_KEY_PASSWORD: ${{ secrets.RUNNERS_KEY_PASSWORD }}
         run: >-
           bash gradlew assembleRelease --no-daemon --max-workers=2
           -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
@@ -86,7 +96,7 @@ jobs:
           print("everything is in the one APK")
           PY
       - uses: actions/upload-artifact@v4
-        with: { name: Runners-Dual-Screen, path: dist/Runners-Dual-Screen.apk, compression-level: 0, if-no-files-found: error }
+        with: { name: '${{ steps.key.outputs.name }}', path: dist/Runners-Dual-Screen.apk, compression-level: 0, if-no-files-found: error }
 
   emulator:
     needs: apk
@@ -95,7 +105,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: Runners-Dual-Screen }
+        with: { name: '${{ needs.apk.outputs.name }}' }
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
