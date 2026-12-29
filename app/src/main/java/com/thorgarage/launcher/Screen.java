@@ -330,9 +330,10 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
         return null;
     }
 
-    static String network(IOException e) {
+    static String network(IOException e) { return network(e, "itch.io"); }
+    static String network(IOException e, String site) {
         if (e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException || e instanceof java.net.SocketTimeoutException)
-            return "Couldn't reach itch.io. Check the internet connection.";
+            return "Couldn't reach " + site + ". Check the internet connection.";
         return readable(e);
     }
 
@@ -400,8 +401,9 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
     }
 
     boolean shown;
-    @Override protected void onStart() { super.onStart(); shown = true; }
-    @Override protected void onStop() { shown = false; super.onStop(); }
+    // Behind a full screen game the page has nothing to draw, so it shouldn't.
+    @Override protected void onStart() { super.onStart(); shown = true; web.onResume(); }
+    @Override protected void onStop() { shown = false; web.onPause(); super.onStop(); }
 
     /** For a screen beside the game: touches work, but the controller and keys stay with the game. */
     void keysPassBy(boolean on) {
@@ -614,31 +616,35 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 android.app.ActivityManager.AppTask open = gameTask();
                 if (open != null && openKind == null) open.finishAndRemoveTask(); // left over from before the app was closed
                 else if (open != null && !openKind.equals(kind)) return title(openKind) + " is still open. Go back to it and quit first.";
+                JSONObject o = new JSONObject(json);
+                // Going back to a game that is still open changes nothing about it, so its files and its log stay as they are.
+                boolean back = o.optBoolean("back") && open != null && kind.equals(openKind) && !RunLog.outcome().isEmpty();
                 Core.Settings s = settings(json);
-                Core.setThreads(exe, new JSONObject(json).optBoolean("threads"));
-                Screen.videos(prefs(), kind, new JSONObject(json).optBoolean("skipVideos"));
+                if (!back) Core.setThreads(exe, new JSONObject(json).optBoolean("threads"));
+                if (!back) Screen.videos(prefs(), kind, o.optBoolean("skipVideos"));
                 File dir = new File(home(), "launch");
                 if (!dir.isDirectory() && !dir.mkdirs()) return "Couldn't create " + dir;
                 File f = new File(dir, "Night-Runners " + title(kind) + ".desktop");
-                FileOutputStream out = new FileOutputStream(f);
-                try { out.write(shortcut(kind, s, container).getBytes("UTF-8")); } finally { out.close(); }
+                if (!back) {
+                    FileOutputStream out = new FileOutputStream(f);
+                    try { out.write(shortcut(kind, s, container).getBytes("UTF-8")); } finally { out.close(); }
+                }
 
                 Intent game = new Intent(Screen.this, com.winlator.cmod.XServerDisplayActivity.class)
                     .putExtra("runnersEdition", kind).putExtra("container_id", container).putExtra("shortcut_path", f.getPath()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                JSONObject o = new JSONObject(json);
                 String run = o.optString("runId");
                 game.putExtra("runId", run).putExtra("runExe", exe.getName()).putExtra("runAsk", o.optBoolean("ask")).putExtra("runJudge", o.optBoolean("judge"));
                 if (o.has("try")) game.putExtra("runTry", o.getString("try"));
-                prefs().edit().putString("outcome", new JSONObject().put("run", run).put("state", "running").toString()).commit(); // still there if the app is killed
+                if (!back) prefs().edit().putString("outcome", new JSONObject().put("run", run).put("state", "running").toString()).commit(); // still there if the app is killed
                 CarFeed.start();
                 int second = otherThan(Display.DEFAULT_DISPLAY);
                 gameDisplay = swap && second >= 0 ? second : Display.DEFAULT_DISPLAY;
                 openKind = kind;
                 playing = true;
-                if (second < 0) { test(json, false); startActivity(game); return ""; }
+                if (second < 0) { if (!back) test(json, false); startActivity(game); return ""; }
                 int target = gameDisplay;
                 boolean covered = here() == target;
-                test(json, wantDash);
+                if (!back) test(json, wantDash);
                 if (wantDash && covered && dash == null) openPhone(otherThan(target));
                 final Screen beside = covered ? dash : Screen.this;
                 if (beside != null) runOnUiThread(new Runnable() { public void run() { beside.keysPassBy(true); } });
@@ -811,7 +817,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 try {
                     JSONObject u = Updates.newest(Itch.publicPage(Updates.API), mine);
                     p.edit().putString("update", u == null ? "" : u.toString()).putLong("update.checked", System.currentTimeMillis()).apply();
-                } catch (IOException e) { error = network(e); }
+                } catch (IOException e) { error = network(e, "GitHub"); }
                 catch (Exception e) { error = "GitHub sent an answer this app doesn't understand."; }
                 post(quiet ? "updateQuiet" : "update", error);
             } }).start();
@@ -840,7 +846,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                     if (error != null) fresh.delete();
                     else if (!fresh.renameTo(apk)) error = "Couldn't save the download. Try again.";
                 } catch (Core.Cancelled e) { stopped = true; }
-                catch (IOException e) { error = network(e); }
+                catch (IOException e) { error = network(e, "GitHub"); }
                 catch (Exception e) { error = readable(e); }
                 busy = false;
                 if (stopped || error != null) post("updateError", error); else post("updateReady", null);

@@ -184,6 +184,7 @@ final class LaunchWatch {
     private void decide(long now, String s) { state = s; decidedAt = now; }
 
     synchronized String state() { return state; }
+    synchronized boolean settled() { return state.equals(WORKS); }
     synchronized String code() { return code; }
     synchronized String why() { return why; }
 

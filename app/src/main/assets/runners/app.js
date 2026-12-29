@@ -338,7 +338,7 @@ function endRun(fresh) {
   if (!running()) return;
   const r = D.run, end = fresh && r.seen && Date.now() - r.seen > 180000 ? r.seen : Date.now(); // if the app was killed, trust the last minute we saw
   r.on = false;
-  if (end - r.at > 8000 && !r.find) D.log = [{ k: r.kind, at: r.at, mins: Math.floor((end - r.at) / 60000), tune: r.auto ? "Auto Tune test" : summary(r.settings || D.tunes[r.kind]), res: r.res || "", used: r.level - N.battery.level, hot: Math.max(r.hot, N.battery.temp) }].concat(D.log).slice(0, 30);
+  if (end - r.at > 8000 && !r.find) D.log = [{ k: r.kind, at: r.at, mins: Math.floor((end - r.at) / 60000), tune: r.auto ? "Auto Tune test" : summary(r.settings || D.tunes[r.kind]), res: r.res || "", used: r.level - N.battery.level, hot: Math.max(r.hot, N.battery.temp) }].concat(D.log.filter(l => l.at !== r.at)).slice(0, 30); // one line per run, however often you leave it and go back
   save();
 }
 const runButtons = () => `<div class="runs"><button class="btn" data-run="good">Runs well</button><button class="btn" data-run="slow">Too slow</button><button class="btn" data-run="glitch">Picture is broken</button><button class="btn" data-run="crash">Crashed or stuck</button></div>`;
@@ -435,10 +435,12 @@ function beginSetup() { Native.setUpEngine(); N.engine = { ready: false, progres
 
 /* test is "auto" for an Auto Tune test and "find" for one try of the search. */
 function go(test) {
+  if (Date.now() - go.at < 2000) return; // a second press while it starts
   if (test !== "find" && D.find && D.find.on) { D.find.on = false; save(); } // launching by hand ends a search
   if (N.busy) return progress();
   if (!N.engine.ready) return engineSheet();
   if (!build().path || !build().ok) return startImport();
+  go.at = Date.now();
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return start(test);
   const c = $("#card"), lines = ["Don't lift.", "No traffic tonight.", "One more run.", "Lights off."];
   c.textContent = lines[Math.floor(Math.random() * lines.length)];
@@ -448,17 +450,20 @@ function go(test) {
 }
 function start(test) {
   if (test === "find") { D = load(); if (!finding()) return render(); D.current = D.find.kind; }
-  const back = test === "find" && outcome().live && findLast(D.find), at = back ? +back.run : Date.now(); // back to a try that's still open
+  const o = outcome(), back = test === "find" && o.live && findLast(D.find); // back to a try that's still open
+  const same = !test && o.live && D.run && !D.run.auto && D.run.kind === D.current && String(D.run.at) === String(o.run); // or to a game that is
+  const at = back ? +back.run : same ? D.run.at : Date.now();
   const before = D.run, t = test === "find" ? back || findNext(D.find, String(at)) : null;
   if (test === "find" && !t) return findOver();
-  const s = t ? findTune(D.find, t) : test ? autoTune(D.auto) : tune(), more = { runId: String(at), ask: !test, judge: !!t && D.find.stuck };
-  D.run = { kind: D.current, at, asked: false, on: true, level: N.battery.level, hot: N.battery.temp, settings: Object.assign({}, s) };
+  const s = t ? findTune(D.find, t) : test ? autoTune(D.auto) : same ? D.run.settings || tune() : tune(), more = { runId: String(at), ask: !test, judge: !!t && D.find.stuck, back: !!(back || same) };
+  if (same) Object.assign(D.run, { on: true, asked: false });
+  else D.run = { kind: D.current, at, asked: false, on: true, level: N.battery.level, hot: N.battery.temp, settings: Object.assign({}, s) };
   if (t) { D.run.find = true; more.try = findTitle() + ": " + t.text; }
   else if (test) more.sampleId = D.run.auto = D.auto.id = String(at);
   save();
   const err = Native.launch(D.current, JSON.stringify(Object.assign({}, s, more)), D.dash && !N.phoneClosed, D.swap);
   if (err === "dash") { dashHere = true; page = "run"; render(); }
-  else if (err) { D.run = before; if (t) { D.find.tries.pop(); D.find.on = false; } save(); render(); tell("Couldn't start the game", err); }
+  else if (err) { go.at = 0; D.run = before; if (t) { D.find.tries.pop(); D.find.on = false; } save(); render(); tell("Couldn't start the game", err); }
 }
 /* ---------- finding settings that work ---------- */
 
@@ -851,6 +856,7 @@ window.onNative = (type, data) => {
   if (type === "imported") { importing = null; shut(); D.current = data; save(); render.build = "none"; refresh(); return toast(TITLE[data] + " imported"); }
   if (type === "importError") { importing = null; shut(); refresh(); return data ? tell("Import failed", data) : toast("Import stopped"); }
   if (type === "resume") {
+    go.at = 0;
     D = load(); N = JSON.parse(Native.state());
     if (!N.busy && $("#pw", layer)) shut();
     if (!isDash && Native.updateWaiting()) { render(); return updateInstall(); }

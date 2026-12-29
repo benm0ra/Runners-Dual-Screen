@@ -197,6 +197,7 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
     public static void closing() {
         RunLog log = current;
         if (log == null || log.over) return;
+        log.flush();
         String was = log.watch.state();
         log.watch.closing(log.time());
         if (!was.equals(log.watch.state())) log.store(false);
@@ -246,13 +247,14 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
         String line = "[" + log.seconds() + "s] " + what;
         log.watch.note(line);
         log.write(line);
+        log.flush(); // these are few, and often the last words before this process ends
     }
 
     @Override public void call(String line) {
         if (line == null || line.startsWith("_r_debug")) return;
         if (line.length() > 600) line = line.substring(0, 600);
         write(line);
-        watch.line(time(), line);
+        if (!watch.settled()) watch.line(time(), line); // once the game runs, nobody needs its lines weighed
     }
 
     private synchronized void write(String line) {
@@ -261,9 +263,16 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
             // The start is kept as it is. After that, only the newest part is kept.
             if (written > LIMIT) { out.close(); out = new FileWriter(rest(), false); written = 0; }
             out.write(line + "\n");
-            out.flush();
             written += line.length() + 1;
+            // Storage is slow, and a noisy game can write hundreds of lines a second, so save them together.
+            if (!saving) { saving = true; UI.postDelayed(new Runnable() { public void run() { flush(); } }, 500); }
         } catch (IOException e) { out = null; }
+    }
+    private boolean saving;
+
+    private synchronized void flush() {
+        saving = false;
+        try { if (out != null) out.flush(); } catch (IOException e) { out = null; }
     }
 
     /** Looks for the game's own process and how much processor time all of Windows has used. */
