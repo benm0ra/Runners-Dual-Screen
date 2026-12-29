@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, next, try-launch]
+    branches: [main, next]
 permissions:
   contents: read
 concurrency:

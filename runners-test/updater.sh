@@ -16,7 +16,7 @@ adb shell appops set $P REQUEST_INSTALL_PACKAGES default
 WAS=$(installed); adb logcat -c
 launcher; sleep 12
 adb shell ls -lZ $C; ui texts; where
-ui tap "skip|hide|later" 3 > /dev/null # a question about the last run, or setup
+ui tap "skip|hide|later|got it" 3 > /dev/null # a question about the last run, or setup
 ui tap "setup.*" && ui tap "install it" || stuck "The update card isn't there."
 
 if ui wait "allow from this source" 20; then
