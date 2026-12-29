@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    tags: ['v*'] # a tag also publishes a release once every test has passed
 permissions:
   contents: read
 concurrency:
@@ -121,3 +122,25 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: emulator-results, path: emulator-out }
+
+  release:
+    needs: [apk, emulator]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.apk.outputs.name == 'Runners-Dual-Screen'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Runners-Dual-Screen }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          sha256sum Runners-Dual-Screen.apk > Runners-Dual-Screen.apk.sha256
+          case "$TAG" in *alpha*|*beta*) PRE=--prerelease;; *) PRE=;; esac
+          gh release create "$TAG" Runners-Dual-Screen.apk Runners-Dual-Screen.apk.sha256 --verify-tag $PRE \
+            --title "Runners Dual Screen ${TAG#v}" --notes-file docs/release-notes.md

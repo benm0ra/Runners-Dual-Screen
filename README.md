@@ -6,6 +6,16 @@ A launcher for playing Night-Runners (Prologue and Private Alpha) on the AYN Tho
 
 **Fan project.** Not made by or connected to PLANET JEM. No game files are included: bring your own copy, and support the developer on [Patreon](https://www.patreon.com/NightRunnersGame), [Steam](https://store.steampowered.com/app/2707900/) or [itch.io](https://planet-jem.itch.io/night-runners-private-alpha).
 
+## Get it
+
+**Alpha.** It passes its automated tests, but nobody has confirmed it on a real Thor yet. Expect problems.
+
+1. Download `Runners-Dual-Screen.apk` from [Releases](https://github.com/benm0ra/runners-dual-screen/releases).
+2. If Winlator Ludashi is installed, uninstall it first, because both use the same app ID. That deletes its games and settings, so back up what you need.
+3. Install the APK, open it and follow the three steps.
+
+Something broke? In the app, open Setup, Help, Copy report, and paste it into a [new issue](https://github.com/benm0ra/runners-dual-screen/issues/new).
+
 ## How it's put together
 
 This is a modified version of [Winlator Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi) (release tag `v5.1-h`, commit `94a4009`), which runs Windows games on Android. Changes from the original:
@@ -19,7 +29,7 @@ Winlator's own README is in `WINLATOR-README.md`.
 
 ## Building
 
-Push to `main`, or run the **Build Runners Dual Screen** workflow. The APK appears under the run's artifacts. It needs two repository secrets, `RUNNERS_KEYSTORE_B64` and `RUNNERS_KEY_PASSWORD`.
+Push to `main`, or run the **Build Runners Dual Screen** workflow. The APK appears under the run's artifacts. Pushing a tag such as `v1.1-alpha` also publishes a release after the tests pass. It needs two repository secrets, `RUNNERS_KEYSTORE_B64` and `RUNNERS_KEY_PASSWORD`.
 
 ## License
 
