@@ -190,7 +190,7 @@ function render() {
   if (render.tab === tab) { $(".body").scrollTop = keep || 0; }
   app.scrollTop = page; edges();
   render.tab = tab;
-  if (f) { const e = $(f); if (e) e.focus({ preventScroll: true }); }
+  if (f) { const e = $(f); if (e) { e.focus({ preventScroll: true }); mark(); } }
 }
 /* Fades whichever edge has more to scroll to. */
 function edges() { const b = $(".side .body"); if (b) { b.classList.toggle("up", b.scrollTop > 4); b.classList.toggle("down", b.scrollTop + b.clientHeight < b.scrollHeight - 4); } }
@@ -312,7 +312,7 @@ function sheet(html, onClose) {
   layer.classList.add("open");
   closeSheet = onClose === undefined ? shut : onClose;
   const e = $("input,textarea,.scroll button,.main,button", layer);
-  if (e) e.focus();
+  if (e) { e.focus(); mark(); }
 }
 function shut() { layer.classList.remove("open"); layer.innerHTML = ""; closeSheet = null; Native.setEditing(false); }
 function tell(title, text) { sheet(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="row"><button class="btn main" data-s="0">OK</button></div>`); layer.onpick = shut; }
@@ -534,7 +534,10 @@ function nav(dir) {
   }
   if (best) { best.focus({ preventScroll: true }); best.scrollIntoView({ block: "nearest" }); }
 }
-function pad(key) {
+/* The browser hides :focus while Android's focus is on the other screen, so mark the chosen control ourselves. */
+function mark() { const o = $(".cur"), e = document.activeElement; if (o && o !== e) o.classList.remove("cur"); if (e && e !== document.body) e.classList.add("cur"); }
+function pad(key) { press(key); mark(); }
+function press(key) {
   if (["up", "down", "left", "right"].includes(key)) return nav(key);
   if (key === "a") { const e = document.activeElement; if (focusables().includes(e)) /INPUT|TEXTAREA/.test(e.tagName) ? layer.onpick(0) : e.click(); else nav("down"); return; }
   if (layer.classList.contains("open") || isDash || dashHere) return;

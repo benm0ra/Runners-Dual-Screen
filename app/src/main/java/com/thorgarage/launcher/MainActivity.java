@@ -48,13 +48,13 @@ public class MainActivity extends Screen {
         super.onResume();
         playing = false;
         keysPassBy(false);
+        if (dash != null) dash.keysPassBy(false);
     }
 
     /** Beside a running game, take the keys only while typing. */
     @Override void typing(boolean on) {
-        if (!playing) return;
-        keysPassBy(!on);
-        if (!on) giveControlsBack(this);
+        if (playing) keysPassBy(!on);
+        if (on != playing) giveControlsBack(0); // the keyboard only opens on the screen with the controls
     }
 
     @Override protected void onStop() {

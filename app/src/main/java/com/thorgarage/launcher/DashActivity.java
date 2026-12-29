@@ -8,20 +8,16 @@ public class DashActivity extends Screen {
 
     @Override protected void onCreate(Bundle state) {
         dash = this;
-        // Touches still work, but the controller and keys stay with the game or launcher on the other screen.
-        keysPassBy(true);
+        // During a game, touches still work here but the controller and keys stay with the game.
+        keysPassBy(playing);
         super.onCreate(state);
-    }
-
-    @Override protected void onResume() {
-        super.onResume();
-        giveControlsBack(this);
+        giveControlsBack(600);
     }
 
     /** The keyboard needs focus, so borrow it only while typing a memo. */
     @Override void typing(boolean on) {
-        keysPassBy(!on);
-        if (!on) giveControlsBack(this);
+        keysPassBy(!on && playing);
+        if (!on) giveControlsBack(100);
     }
 
     @Override protected void onDestroy() {

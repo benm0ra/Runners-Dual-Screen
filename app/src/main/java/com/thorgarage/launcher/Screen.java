@@ -100,7 +100,10 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     }
 
-    @Override public void onBackPressed() { if (ready) send("back", null); else finish(); }
+    /** In the menus the phone may hold the controls, so it passes every button on to the launcher. */
+    private Screen listener() { return this == dash && !editing && live != null ? live : this; }
+
+    @Override public void onBackPressed() { if (listener() != this) listener().onBackPressed(); else if (ready) send("back", null); else finish(); }
 
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { send("resume", null); }
 
@@ -127,7 +130,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             default: break;
         }
         if (k == null) return super.dispatchKeyEvent(e);
-        if (e.getAction() == KeyEvent.ACTION_DOWN && (k.length() > 2 || k.equals("up") || e.getRepeatCount() == 0)) send("pad", k);
+        if (e.getAction() == KeyEvent.ACTION_DOWN && (k.length() > 2 || k.equals("up") || e.getRepeatCount() == 0)) listener().send("pad", k);
         return true;
     }
 
@@ -288,25 +291,27 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
     }
 
     /**
-     * Android gives the controller and keys to whichever screen opened something last. The phone ignores keys, so without
-     * this every button press is lost and Android soon reports the app as frozen. Call after the phone opens or stops typing.
+     * Android gives the controller and keys to whichever screen opened something last. Opening an activity that is already
+     * there changes nothing on it, but gives its screen the controls. While a game runs that's the game, otherwise the launcher.
      */
-    static void giveControlsBack(final Context c) {
-        for (long wait : new long[]{250, 1500}) UI.postDelayed(new Runnable() { public void run() {
-            if (dash != null && dash.editing || live != null && live.editing) return;
+    void giveControlsBack(long wait) {
+        UI.postDelayed(new Runnable() { public void run() {
+            if (dash != null && dash.editing) return;
             try {
-                android.app.ActivityManager.AppTask game = null, launcher = null;
-                for (android.app.ActivityManager.AppTask t : ((android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE)).getAppTasks()) {
+                boolean game = false;
+                for (android.app.ActivityManager.AppTask t : ((android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE)).getAppTasks()) {
                     android.content.ComponentName top = t.getTaskInfo().topActivity;
-                    if (top == null) continue;
-                    if (top.getClassName().endsWith(".XServerDisplayActivity")) game = t;
-                    else if (top.getClassName().equals(MainActivity.class.getName())) launcher = t;
+                    if (top != null && top.getClassName().equals(com.winlator.cmod.XServerDisplayActivity.class.getName())) game = true;
                 }
-                // While a game is starting its task may not exist yet. Don't put the launcher over it.
-                if (game != null) game.moveToFront(); else if (!playing && launcher != null && live instanceof MainActivity && ((MainActivity) live).visible) launcher.moveToFront();
+                if (game) startActivity(new Intent(Screen.this, com.winlator.cmod.XServerDisplayActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), on(gameDisplay));
+                else if (!playing && live != null && live.shown) startActivity(new Intent(Screen.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), on(live.here()));
             } catch (Exception e) { android.util.Log.w("Runners", "Couldn't hand the controls back", e); }
         } }, wait);
     }
+    private static volatile int gameDisplay;
+    boolean shown;
+    @Override protected void onStart() { super.onStart(); shown = true; }
+    @Override protected void onStop() { shown = false; super.onStop(); }
 
     /** For a screen beside the game: touches work, but the controller and keys stay with the game. */
     void keysPassBy(boolean on) {
@@ -496,7 +501,9 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 int target = swap ? second : Display.DEFAULT_DISPLAY;
                 boolean covered = here() == target;
                 if (wantDash && covered && dash == null) openPhone(otherThan(target));
-                if (!covered) runOnUiThread(new Runnable() { public void run() { keysPassBy(true); } });
+                gameDisplay = target;
+                final Screen beside = covered ? dash : Screen.this;
+                if (beside != null) runOnUiThread(new Runnable() { public void run() { beside.keysPassBy(true); } });
                 startActivity(game, on(target)); // last, so the game has the controls
                 return wantDash && !covered ? "dash" : "";
             } catch (Exception e) { return String.valueOf(e.getMessage()); }
