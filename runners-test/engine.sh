@@ -32,7 +32,7 @@ export LD_LIBRARY_PATH=$I/usr/lib:/system/lib64 XDG_DATA_DIRS=$I/usr/share XDG_C
 export PATH=$I/opt/proton-11.0-7-arm64ec/bin:$I/usr/bin:/system/bin WINE_NO_DUPLICATE_EXPLORER=1 WINE_DISABLE_FULLSCREEN_HACK=1 HODLL=libwow64fex.dll WINEESYNC=1 WINE_X11FORCEGLX=1
 ${PRE:+export LD_PRELOAD=$PRE}
 export VK_ICD_FILENAMES=$I/usr/share/vulkan/icd.d/wrapper_icd.aarch64.json WINEDEBUG=${DBG:-err+all,fixme-all,+loaddll,+process}
-exec $I/opt/proton-11.0-7-arm64ec/bin/wine explorer /desktop=shell,1280x720 winhandler.exe /dir "$3" Night-Runners.exe -screen-width 1280
+exec $I/opt/proton-11.0-7-arm64ec/bin/wine explorer /desktop=shell,1280x720 winhandler.exe /dir "$3" '$EXE' -screen-width 1280
 G
   chmod 755 /srv/$id/go.sh
   chown -R 1000:1000 /srv; chmod 1777 /srv/$id/files/imagefs/usr/tmp
@@ -48,9 +48,15 @@ G
 build com.winlator.cmod
 cp apk/lib/arm64-v8a/libfakeinput.so $R/usr/lib/; chmod a+rx $R/usr/lib/libfakeinput.so
 export LINES_OUT=0
-pick() { grep -iE "winex11|x11drv|libX|dlopen|nodrv|cannot|not found|graphics driver" out-$1.txt | cut -c1-300 | sort | uniq -c | sort -rn | head -${2:-20}; import -display :7 -window root shot-$1.png 2>/dev/null; identify -format "%wx%h colors=%k\n" shot-$1.png; }
-DBG=err+all,fixme-all,+x11drv,+module run plain com.winlator.cmod /storage/emulated/0/RunnersDualScreen/games/alpha; pick plain 25
-L=/data/data/com.winlator.cmod/files/imagefs/usr/lib
-DBG=err+all,fixme-all PRE=$L/libandroid-sysvshm.so:$L/libfakeinput.so run like-the-app com.winlator.cmod /storage/emulated/0/RunnersDualScreen/games/alpha; pick like-the-app
-grep -v "trace:" out-like-the-app.txt | head -30 | cut -c1-250
+cat > shim.c <<'C'
+/* This machine's Android files are older than the Thor's and lack this one function. */
+typedef unsigned long size_t; void *realloc(void *, size_t);
+void *reallocarray(void *p, size_t n, size_t s) { size_t r; return __builtin_mul_overflow(n, s, &r) ? 0 : realloc(p, r); }
+C
+gcc -shared -fPIC -O1 -nostdlib -fno-stack-protector -Wl,-soname,libshim.so,-z,max-page-size=16384 shim.c -o $R/usr/lib/libshim.so && chmod a+rx $R/usr/lib/libshim.so
+L=/data/data/com.winlator.cmod/files/imagefs/usr/lib; G=/storage/emulated/0/RunnersDualScreen/games/alpha
+see() { grep -v "trace:\|_r_debug" out-$1.txt | cut -c1-260 | head -${2:-25}; grep -iE "Night-Runners" out-$1.txt | grep -iE "createprocess|ShellExec|not found|cannot" | cut -c1-260 | head -8; }
+PRE=$L/libshim.so EXE=Night-Runners.exe DBG=err+all,fixme-all,+process run no-quotes com.winlator.cmod $G; see no-quotes
+PRE=$L/libshim.so EXE='"Night-Runners.exe"' DBG=err+all,fixme-all,+process,+exec run app-quotes com.winlator.cmod $G; see app-quotes
+PRE=$L/libshim.so:$L/libandroid-sysvshm.so:$L/libfakeinput.so EXE='"Night-Runners.exe"' DBG=err+all,fixme-all run app-preloads com.winlator.cmod $G; see app-preloads
 exit 0
