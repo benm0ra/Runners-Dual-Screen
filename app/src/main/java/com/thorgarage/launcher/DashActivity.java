@@ -9,14 +9,19 @@ public class DashActivity extends Screen {
     @Override protected void onCreate(Bundle state) {
         dash = this;
         // Touches still work, but the controller and keys stay with the game or launcher on the other screen.
-        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        keysPassBy(true);
         super.onCreate(state);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        giveControlsBack(this);
     }
 
     /** The keyboard needs focus, so borrow it only while typing a memo. */
     @Override void typing(boolean on) {
-        if (on) getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
-        else getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        keysPassBy(!on);
+        if (!on) giveControlsBack(this);
     }
 
     @Override protected void onDestroy() {

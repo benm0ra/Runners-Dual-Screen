@@ -7,7 +7,7 @@ import android.os.Bundle;
 /** The launcher itself. */
 public class MainActivity extends Screen {
     private MediaPlayer player;
-    private boolean visible;
+    boolean visible;
 
     @Override String hash() { return ""; }
 
@@ -47,6 +47,14 @@ public class MainActivity extends Screen {
         visible = true;
         super.onResume();
         playing = false;
+        keysPassBy(false);
+    }
+
+    /** Beside a running game, take the keys only while typing. */
+    @Override void typing(boolean on) {
+        if (!playing) return;
+        keysPassBy(!on);
+        if (!on) giveControlsBack(this);
     }
 
     @Override protected void onStop() {

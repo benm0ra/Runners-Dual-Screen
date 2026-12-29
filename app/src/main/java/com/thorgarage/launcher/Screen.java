@@ -287,6 +287,33 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
         try { startActivity(new Intent(this, DashActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), on(display)); } catch (Exception ignored) {}
     }
 
+    /**
+     * Android gives the controller and keys to whichever screen opened something last. The phone ignores keys, so without
+     * this every button press is lost and Android soon reports the app as frozen. Call after the phone opens or stops typing.
+     */
+    static void giveControlsBack(final Context c) {
+        for (long wait : new long[]{250, 1500}) UI.postDelayed(new Runnable() { public void run() {
+            if (dash != null && dash.editing || live != null && live.editing) return;
+            try {
+                android.app.ActivityManager.AppTask game = null, launcher = null;
+                for (android.app.ActivityManager.AppTask t : ((android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE)).getAppTasks()) {
+                    android.content.ComponentName top = t.getTaskInfo().topActivity;
+                    if (top == null) continue;
+                    if (top.getClassName().endsWith(".XServerDisplayActivity")) game = t;
+                    else if (top.getClassName().equals(MainActivity.class.getName())) launcher = t;
+                }
+                // While a game is starting its task may not exist yet. Don't put the launcher over it.
+                if (game != null) game.moveToFront(); else if (!playing && launcher != null && live instanceof MainActivity && ((MainActivity) live).visible) launcher.moveToFront();
+            } catch (Exception e) { android.util.Log.w("Runners", "Couldn't hand the controls back", e); }
+        } }, wait);
+    }
+
+    /** For a screen beside the game: touches work, but the controller and keys stay with the game. */
+    void keysPassBy(boolean on) {
+        int f = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        if (on) getWindow().addFlags(f); else getWindow().clearFlags(f);
+    }
+
     private static Bundle on(int display) {
         ActivityOptions o = ActivityOptions.makeBasic();
         // Added in Android 8; called by name because this is compiled against an older SDK.
@@ -469,6 +496,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 int target = swap ? second : Display.DEFAULT_DISPLAY;
                 boolean covered = here() == target;
                 if (wantDash && covered && dash == null) openPhone(otherThan(target));
+                if (!covered) runOnUiThread(new Runnable() { public void run() { keysPassBy(true); } });
                 startActivity(game, on(target)); // last, so the game has the controls
                 return wantDash && !covered ? "dash" : "";
             } catch (Exception e) { return String.valueOf(e.getMessage()); }
