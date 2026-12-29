@@ -19,7 +19,7 @@ build() { # app id
 }
 run() { # name, app id, path to pass to /dir
   local id=$2 S=/srv/storage; R=/srv/$id/files/imagefs
-  rm -rf $S; mkdir -p $S/RunnersDualScreen/games/alpha/Night-Runners_Data $S/Download; cp fake-game.exe $S/RunnersDualScreen/games/alpha/Night-Runners.exe; chmod -R a+rwX $S
+  rm -rf $S; mkdir -p $S/RunnersDualScreen/games/alpha/Night-Runners_Data $S/Download; mkdir -p "$S/RunnersDualScreen/games/alpha/${SUB:-}"; cp fake-game.exe "$S/RunnersDualScreen/games/alpha/${SUB:-}/${FILE:-Night-Runners.exe}"; chmod -R a+rwX $S
   I=/data/data/$id/files/imagefs
   docker rm -f thor >/dev/null 2>&1
   docker run -d --name thor --privileged --network host --ipc host --entrypoint /system/bin/sh -u 0 \
@@ -37,8 +37,8 @@ G
   chmod 755 /srv/$id/go.sh
   chown -R 1000:1000 /srv; chmod 1777 /srv/$id/files/imagefs/usr/tmp
   docker exec -d -u 1000 thor /system/bin/sh -c "/system/bin/sh /data/data/$id/go.sh > /data/data/$id/out.txt 2>&1; echo exit \$? >> /data/data/$id/out.txt"
-  local r=FAILED; for i in $(seq 1 30); do sleep 2; [ -f $S/RunnersDualScreen/games/alpha/it-ran.txt ] && { r="ran after $((i*2))s"; break; }; done
-  echo "=== $1: $r"; cat $S/RunnersDualScreen/games/alpha/it-ran.txt 2>/dev/null
+  local r=FAILED; for i in $(seq 1 30); do sleep 2; [ -n "$(find $S -name it-ran.txt)" ] && { r="ran after $((i*2))s"; break; }; done
+  echo "=== $1: $r"; find $S -name it-ran.txt -exec cat {} +
   DISPLAY=:7 xwininfo -root -tree 2>/dev/null | grep '"' | head -5
   docker exec -u 1000 thor /system/bin/sh -c 'ps -A -o ARGS 2>/dev/null || ps' | grep -i "wine\|exe" | grep -v go.sh | cut -c1-160 | head -12
   grep -v "loaddll" /srv/$id/out.txt | tail -${LINES_OUT:-25} | cut -c1-260
@@ -55,8 +55,8 @@ void *reallocarray(void *p, size_t n, size_t s) { size_t r; return __builtin_mul
 C
 gcc -shared -fPIC -O1 -nostdlib -fno-stack-protector -Wl,-soname,libshim.so,-z,max-page-size=16384 shim.c -o $R/usr/lib/libshim.so && chmod a+rx $R/usr/lib/libshim.so
 L=/data/data/com.winlator.cmod/files/imagefs/usr/lib; G=/storage/emulated/0/RunnersDualScreen/games/alpha
-see() { grep -v "trace:\|_r_debug" out-$1.txt | cut -c1-260 | head -${2:-25}; grep -iE "Night-Runners" out-$1.txt | grep -iE "createprocess|ShellExec|not found|cannot" | cut -c1-260 | head -8; }
-PRE=$L/libshim.so EXE=Night-Runners.exe DBG=err+all,fixme-all,+process run no-quotes com.winlator.cmod $G; see no-quotes
-PRE=$L/libshim.so EXE='"Night-Runners.exe"' DBG=err+all,fixme-all,+process,+exec run app-quotes com.winlator.cmod $G; see app-quotes
-PRE=$L/libshim.so:$L/libandroid-sysvshm.so:$L/libfakeinput.so EXE='"Night-Runners.exe"' DBG=err+all,fixme-all run app-preloads com.winlator.cmod $G; see app-preloads
+see() { grep -v "trace:\|_r_debug" out-$1.txt | cut -c1-260 | head -${2:-25}; grep -iE "RUNNERS" out-$1.txt | grep -iE "createprocess|ShellExec|not found|cannot" | cut -c1-260 | head -8; }
+export PRE=$L/libshim.so:$L/libandroid-sysvshm.so:$L/libfakeinput.so DBG=err+all,fixme-all,+process,+exec
+FILE="NIGHT-RUNNERS PRIVATE ALPHA.exe" EXE='"NIGHT-RUNNERS PRIVATE ALPHA.exe"' run spaces-in-name com.winlator.cmod "$G"; see spaces-in-name 12
+SUB="Night-Runners Private Alpha v3.4.1" FILE="NIGHT-RUNNERS PRIVATE ALPHA.exe" EXE='"NIGHT-RUNNERS PRIVATE ALPHA.exe"' run spaces-in-both com.winlator.cmod "$G/Night-Runners Private Alpha v3.4.1"; see spaces-in-both 12
 exit 0
