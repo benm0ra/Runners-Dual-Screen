@@ -56,7 +56,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
 
     private WebView web;
     private boolean ready;
-    private volatile boolean editing;
+    volatile boolean editing;
 
     abstract String hash();
 
