@@ -34,11 +34,12 @@ export VK_ICD_FILENAMES=$I/usr/share/vulkan/icd.d/wrapper_icd.aarch64.json WINED
 exec $I/opt/proton-11.0-7-arm64ec/bin/wine explorer /desktop=shell,1280x720 winhandler.exe /dir "$3" Night-Runners.exe -screen-width 1280
 G
   chmod 755 /srv/$id/go.sh
-  docker exec -d thor /system/bin/sh -c "/system/bin/sh /data/data/$id/go.sh > /data/data/$id/out.txt 2>&1; echo exit \$? >> /data/data/$id/out.txt"
+  chown -R 1000:1000 /srv; chmod 1777 /srv/$id/files/imagefs/usr/tmp
+  docker exec -d -u 1000 thor /system/bin/sh -c "/system/bin/sh /data/data/$id/go.sh > /data/data/$id/out.txt 2>&1; echo exit \$? >> /data/data/$id/out.txt"
   local r=FAILED; for i in $(seq 1 30); do sleep 2; [ -f $S/RunnersDualScreen/games/alpha/it-ran.txt ] && { r="ran after $((i*2))s"; break; }; done
   echo "=== $1: $r"; cat $S/RunnersDualScreen/games/alpha/it-ran.txt 2>/dev/null
   DISPLAY=:7 xwininfo -root -tree 2>/dev/null | grep '"' | head -5
-  docker exec thor /system/bin/sh -c 'ps -A -o ARGS 2>/dev/null || ps' | grep -i "wine\|exe" | grep -v go.sh | cut -c1-160 | head -12
+  docker exec -u 1000 thor /system/bin/sh -c 'ps -A -o ARGS 2>/dev/null || ps' | grep -i "wine\|exe" | grep -v go.sh | cut -c1-160 | head -12
   grep -v "loaddll" /srv/$id/out.txt | tail -${LINES_OUT:-25} | cut -c1-260
   cp /srv/$id/out.txt $W/out-$1.txt; docker rm -f thor >/dev/null
 }
