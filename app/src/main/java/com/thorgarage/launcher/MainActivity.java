@@ -45,6 +45,7 @@ public class MainActivity extends Screen {
 
     @Override protected void onResume() {
         visible = true;
+        installing = false;
         super.onResume();
         if (playing && here() != gameDisplay && gameTask() != null) { // still beside a running game, for example after sleep
             keysPassBy(!editing);

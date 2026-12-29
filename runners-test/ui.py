@@ -17,7 +17,7 @@ def nodes():
     return out
 def show(all): print("   on screen: " + (" | ".join(f"{t[:60]} {b[0]},{b[1]}-{b[2]},{b[3]}" for t, b, _, _ in all[:80]) or "nothing readable")); print("   from: " + ", ".join(sorted({str(p) for _, _, p, _ in all})), flush=True)
 
-if sys.argv[1] == "texts": show(nodes()); sys.exit()
+if sys.argv[1] == "texts": show(nodes() or nodes()); sys.exit()
 want, end, all = re.compile(sys.argv[2], re.I | re.S), time.time() + float(sys.argv[3] if len(sys.argv) > 3 else 20), []
 while True:
     all = nodes()

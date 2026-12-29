@@ -5,7 +5,7 @@ bad() { echo "::error::$*"; BAD=1; }
 # The Thor's two screens. Android quietly limits "wm size" to twice the emulator's own size, so check that it worked.
 two_screens() {
   adb shell wm size 1920x1080; adb shell wm density 400; adb shell settings put global overlay_display_devices 1240x1080/400; sleep 2
-  adb shell dumpsys window displays | grep -m1 -oE "cur=[0-9]+x[0-9]+" | grep -qx cur=1920x1080 || { echo "::error::The emulator's main screen isn't 1920x1080."; adb shell dumpsys window displays | grep -E "init=|cur="; exit 1; }
+  adb shell dumpsys window displays | grep -q "cur=1920x1080 " || { echo "::error::The emulator's main screen isn't 1920x1080."; adb shell dumpsys window displays | grep -E "init=|cur="; exit 1; }
 }
 crashed() { adb logcat -d > $O/log.txt; if grep -A25 "FATAL EXCEPTION" $O/log.txt | grep -q "$P"; then grep -A25 "FATAL EXCEPTION" $O/log.txt; exit 1; fi; }
 who() { adb shell dumpsys input | grep -A4 "FocusedWindows" | grep -oE "MainActivity|DashActivity|XServerDisplayActivity|<none>" | head -1; }

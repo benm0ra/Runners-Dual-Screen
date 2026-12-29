@@ -339,16 +339,27 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
     /**
      * Android gives the controller and keys to whichever screen opened something last. Opening an activity that is already
      * there changes nothing on it, but gives its screen the controls. While a game runs that's the game, otherwise the launcher.
-     * Not while Android's installer is open: that would put the launcher on top of it.
+     * Not while something else is open over the launcher, because that would close it.
      */
     void giveControlsBack(long wait) {
         UI.postDelayed(new Runnable() { public void run() {
             if (dash != null && dash.editing) return;
             try {
                 if (playing && gameTask() != null) startActivity(new Intent(Screen.this, com.winlator.cmod.XServerDisplayActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), on(gameDisplay));
-                else if (!playing && !installing && live != null && live.shown) startActivity(new Intent(Screen.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), on(live.here()));
+                else if (!playing && live != null && live.shown && !covered()) startActivity(new Intent(Screen.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), on(live.here()));
             } catch (Exception e) { android.util.Log.w("Runners", "Couldn't hand the controls back", e); }
         } }, wait);
+    }
+    /** Something opened from the launcher is on top of it: Android's settings or installer, a file picker, a web page. */
+    private boolean covered() {
+        if (installing) return true;
+        for (android.app.ActivityManager.AppTask t : ((android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE)).getAppTasks()) {
+            try {
+                android.content.ComponentName base = t.getTaskInfo().baseActivity, top = t.getTaskInfo().topActivity;
+                if (base != null && top != null && base.getClassName().equals(MainActivity.class.getName()) && !top.equals(base)) return true;
+            } catch (Exception ignored) {} // the task closed while we looked
+        }
+        return false;
     }
     static volatile int gameDisplay;
     /** Which build the open game screen belongs to, or null if this process hasn't started one. */
