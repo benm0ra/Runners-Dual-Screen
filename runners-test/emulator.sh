@@ -33,7 +33,18 @@ X=$DATA/shared_prefs/garage.xml
 adb shell "sed 's#</map>#<string name=\"alpha.exePath\">/storage/emulated/0/RunnersDualScreen/games/alpha/Night-Runners.exe</string></map>#' $X > /data/local/tmp/g.xml && cat /data/local/tmp/g.xml > $X && ls -l $X"
 adb logcat -c
 adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity; sleep 12
-adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb exec-out screencap -p > $O/ready.png; adb shell input keyevent KEYCODE_BUTTON_A
+focus() { adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp|mTopFocusedDisplayId"; adb shell dumpsys input | grep -A6 -E "FocusedDisplayId|FocusedWindows|FocusedApplications"; }
+launched() { adb shell "ls /sdcard/RunnersDualScreen/launch/" 2>/dev/null | grep -q desktop; }
+applog() { adb logcat -d --pid="$(adb shell pidof $P | tr -d '\r')" | cut -c1-300 | grep -v "HostConnection\|EGL_emulation\|gralloc" | tail -${1:-60}; }
+say "who has the controls"; focus
+adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb exec-out screencap -p > $O/ready.png; adb shell input keyevent KEYCODE_BUTTON_A; sleep 8
+if launched; then say "the controller launched the game"; else
+  say "the controller did nothing"; applog 60
+  adb shell input -d 0 keyevent KEYCODE_DPAD_DOWN; sleep 1; adb shell input -d 0 keyevent KEYCODE_BUTTON_A; sleep 8
+  launched && say "sending the buttons to the main screen launched it"
+fi
+if ! launched; then adb shell input -d 0 tap 450 970; sleep 8; launched && say "touch launched the game" || { say "touch did nothing either"; applog 80; }; fi
+focus
 RAN=; for i in $(seq 1 24); do sleep 10; adb shell "cat $GAME/it-ran.txt" 2>/dev/null | grep "Windows program ran" && { RAN=1; break; }; done
 adb exec-out screencap -p > $O/game.png
 crashed
