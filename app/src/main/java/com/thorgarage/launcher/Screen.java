@@ -555,8 +555,14 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             String r = "Runners Dual Screen " + version() + "\nDevice: " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE
                 + "\nEngine: " + (Engine.ready(Screen.this) ? "ready" : "not ready " + Engine.error) + "\nScreens: " + displays().length + "\nBuild: " + title(kind)
                 + "\nUnity: " + prefs().getString(kind + ".unity", "unknown") + " " + prefs().getString(kind + ".backend", "unknown") + "\nTune: " + json + "\n\n";
-            try { return r + (exeOf(kind) == null ? "Not imported" : shortcut(kind, settings(json), container)); }
-            catch (Exception e) { return r + e; }
+            try { r += exeOf(kind) == null ? "Not imported" : shortcut(kind, settings(json), container); }
+            catch (Exception e) { r += e; }
+            try {
+                r += RunLog.summary(new File(com.winlator.cmod.xenvironment.ImageFs.find(Screen.this).getRootDir(), "home/xuser-" + container + "/.wine"), exeOf(kind) == null ? null : exeOf(kind).getParentFile());
+                RunLog.dir().mkdirs();
+                Core.write(new File(RunLog.dir(), "report.txt"), r);
+            } catch (Exception e) { r += "\n" + e; }
+            return r;
         }
 
         @JavascriptInterface public void copy(final String text) {

@@ -151,7 +151,7 @@ const SETUP = {
   },
   help() {
     return `<div class="step"><h3>If a build won't run well</h3><p class="note">Say what went wrong and get the next thing to try.</p><div class="row"><button class="btn main" data-act="rate">Get help with the last run</button></div></div>
-      <div class="step"><h3>Ask someone else</h3><p class="note">The report lists your Thor, build and tune. It doesn't include personal files.</p><div class="row"><button class="btn" data-act="report">Copy report</button></div></div>
+      <div class="step"><h3>Ask someone else</h3><p class="note">The report lists your Thor, build and tune, plus the log of the last launch. It's also saved in RunnersDualScreen/logs.</p><div class="row"><button class="btn" data-act="report">Copy report</button></div></div>
       <div class="step"><h3>Advanced</h3><p class="note">Touch controls and other options live in the Winlator engine that runs the games.</p><div class="row"><button class="btn" data-act="engineSettings">Open engine settings</button></div></div>`;
   }
 };
@@ -301,7 +301,7 @@ function endRun(fresh) {
   if (end - r.at > 8000) D.log = [{ k: r.kind, at: r.at, mins: Math.floor((end - r.at) / 60000), tune: summary(D.tunes[r.kind]), res: r.res || "", used: r.level - N.battery.level, hot: Math.max(r.hot, N.battery.temp) }].concat(D.log).slice(0, 30);
   save();
 }
-const runButtons = () => `<div class="runs"><button class="btn" data-run="good">Runs well</button><button class="btn" data-run="slow">Too slow</button><button class="btn" data-run="glitch">Picture is broken</button><button class="btn" data-run="crash">Crashed or black screen</button></div>`;
+const runButtons = () => `<div class="runs"><button class="btn" data-run="good">Runs well</button><button class="btn" data-run="slow">Too slow</button><button class="btn" data-run="glitch">Picture is broken</button><button class="btn" data-run="crash">Crashed or stuck</button></div>`;
 
 /* ---------- sheets ---------- */
 

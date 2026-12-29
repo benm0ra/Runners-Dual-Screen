@@ -57,6 +57,7 @@ sleep 15
 adb logcat -d > $O/log.txt; crashed
 adb shell "cat '/sdcard/RunnersDualScreen/launch/Night-Runners Private Alpha.desktop'" || BAD=1
 grep "Runners \|cmd: \|Process started" $O/log.txt | cut -c1-400
+adb shell cat /sdcard/RunnersDualScreen/logs/last-run.txt | head -20 | cut -c1-200 | tee $O/run-log.txt; grep -q "Graphics driver" $O/run-log.txt && say "the run log was written" || { echo "::error::No run log."; BAD=1; }
 grep -q "ProcessHelper: Process started" $O/log.txt && say "the engine got as far as starting Windows" || { echo "::error::The engine never started Windows."; BAD=1; }
 adb shell dumpsys activity processes | grep -i "anr" | head -5; grep -i "ANR in $P" $O/log.txt && BAD=1
 sleep 10; expect "back in the launcher after the game" "MainActivity DashActivity"

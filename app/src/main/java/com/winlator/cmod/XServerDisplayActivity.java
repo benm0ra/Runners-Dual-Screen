@@ -502,6 +502,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         imageFs.setWinePath(wineInfo.path);
 
         ProcessHelper.removeAllDebugCallbacks();
+        ProcessHelper.addDebugCallback(com.thorgarage.launcher.RunLog.start(this, this::exit)); // always on, so a failed launch can be explained
         if (enableLogs || enableWinlatorLogs) LogView.setFilename(getExecutable());
         if (enableLogs) {
             ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));
@@ -614,6 +615,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         xServerView.setCursorVisible(true);
                     }
                     preloaderDialog.closeOnUiThread();
+                    com.thorgarage.launcher.RunLog.drawn();
                     winStarted[0] = true;
                 }
 
@@ -1287,7 +1289,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 SettingsFragment.DEFAULT_WINE_DEBUG_CHANNELS);
         envVars.put("WINEDEBUG", enableWineDebug && !wineDebugChannels.isEmpty()
                 ? "+" + wineDebugChannels.replace(",", ",+")
-                : "-all");
+                : "-all,err+all,+loaddll"); // errors and which libraries loaded, for the run log
+        envVars.put("DXVK_LOG_LEVEL", "info");
+        envVars.put("DXVK_LOG_PATH", "none"); // to the run log instead of files in the game folder
 
         String rootPath = imageFs.getRootDir().getPath();
         FileUtils.clear(imageFs.getTmpDir());
@@ -1383,7 +1387,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         com.winlator.cmod.steam.SteamLaunch.apply(this, shortcut, envVars);
         guestProgramLauncherComponent.setEnvVars(envVars);
-        guestProgramLauncherComponent.setTerminationCallback((status) -> runOnUiThread(this::exit));
+        guestProgramLauncherComponent.setTerminationCallback((status) -> {
+            com.thorgarage.launcher.RunLog.ended(status);
+            runOnUiThread(this::exit);
+        });
 
         environment.addComponent(guestProgramLauncherComponent);
 
@@ -1482,6 +1489,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             nativeView.setFilterMode(shortcut != null ? shortcut.getRendererFilterMode()
                     : (container != null ? container.getRendererFilterMode() : 0));
             nativeView.setReadyCallback(() -> {
+                com.thorgarage.launcher.RunLog.drawn();
                 preloaderDialog.closeOnUiThread();
                 if (!simulateTouchScreen) nativeView.setCursorVisible(true);
             });
@@ -3141,6 +3149,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         String vulkanVersion = graphicsDriverConfig.get("vulkanVersion");
+        com.thorgarage.launcher.RunLog.note("Graphics driver " + adrenoToolsDriverId + ", Vulkan " + loadedVulkan + ", GPU " + GPUInformation.getRenderer(null, null));
         String[] vulkanParts = loadedVulkan.split("\\.");
         String vulkanVersionPatch = vulkanParts.length > 2 ? vulkanParts[2] : "0";
         vulkanVersion = vulkanVersion + "." + vulkanVersionPatch;

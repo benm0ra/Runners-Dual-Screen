@@ -130,6 +130,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
                 String error = nativeError(handle);
                 if (!error.isEmpty()) {
                     android.util.Log.e("LudashiX11", error);
+                    com.thorgarage.launcher.RunLog.note("Screen error: " + error);
                     android.widget.Toast.makeText(getContext(), "Native X11: " + error,
                             android.widget.Toast.LENGTH_LONG).show();
                     return;
