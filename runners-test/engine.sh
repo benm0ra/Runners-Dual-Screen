@@ -66,17 +66,10 @@ G
 }
 # the same overrides the app writes to the registry (WineUtils)
 OV='export WINEDLLOVERRIDES="d3d8,d3d9,d3d10,d3d10_1,d3d10core,d3d11,d3d12,d3d12core,dxgi=n,b"'
-WAIT=75 play balanced "$OV" ""
-O=/srv/com.winlator.cmod/out.txt; more() { echo "--- crash"; grep -avE "loaddll|^\s+[0-9a-f]{8} +-?[0-9]" $O | cut -c1-200 | head -${1:-110}; }
-more 150
-echo "############ which part is it"
-export WAIT=30 LINES_OUT=0
-one() { play "$1" "$OV
-$2" "$3"; echo "--- why"; grep -avE "loaddll|^\s+[0-9a-f]{8} +-?[0-9]" $O | grep -aE "Unhandled|Backtrace|^=>|^  [0-9]+ |err:|info:  (Game|DXVK|Found|  )|exit" | cut -c1-170 | head -22; }
-one no-topology 'unset WINE_CPU_TOPOLOGY' ''
-one no-fakeinput "export LD_PRELOAD=$I/usr/lib/libshim.so:$I/usr/lib/libandroid-sysvshm.so" ''
-one strict 'export FEX_VECTORTSOENABLED=1 FEX_MEMCPYSETTSOENABLED=1 FEX_X87REDUCEDPRECISION=0 FEX_MULTIBLOCK=0' ''
-zstd -dc --long=31 $A/dxwrapper/dxvk-1.10.3.tzst | tar -x -C $D --no-same-owner
-one dxvk-1.10.3 '' ''
-OV=''; one wine-own-graphics 'export WINEDLLOVERRIDES="d3d11,dxgi,wined3d=b"' '-force-vulkan'
+O=/srv/com.winlator.cmod/out.txt
+ls $R/usr/lib | grep -i vulkan; docker run --rm --entrypoint /system/bin/sh thorvk -c "ls $TX/lib | grep -iE 'vulkan|LLVM'; cat $TX/share/vulkan/icd.d/*.json"
+# The software driver's own libraries, minus any the engine already brings, so neither side gets the other's.
+docker run --rm -v /srv/com.winlator.cmod:/data/data/com.winlator.cmod --entrypoint /system/bin/sh thorvk -c "
+export VK_ICD_FILENAMES=\$(ls $TX/share/vulkan/icd.d/lvp*.json | head -1) VK_LOADER_DEBUG=error,warn
+for P in $I/usr/lib:/system/lib64:$TX/lib $TX/lib:$I/usr/lib:/system/lib64; do for PRE in '' $I/usr/lib/libshim.so; do echo \"## path \$P preload \$PRE\"; LD_PRELOAD=\$PRE LD_LIBRARY_PATH=\$P $TX/bin/vulkaninfo --summary 2>&1 | head -30; done; done"
 exit 0
