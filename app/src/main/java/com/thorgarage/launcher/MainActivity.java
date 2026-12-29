@@ -7,7 +7,7 @@ import android.os.Bundle;
 /** The launcher itself. */
 public class MainActivity extends Screen {
     private MediaPlayer player;
-    boolean visible;
+    volatile boolean visible;
 
     @Override String hash() { return ""; }
 

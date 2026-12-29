@@ -1,0 +1,8 @@
+# Shared by the emulator tests.
+P=com.winlator.cmod; O=emulator-out; DATA=/data/data/$P; X=$DATA/shared_prefs/garage.xml; mkdir -p $O; BAD=
+say() { echo "== $*"; }
+bad() { echo "::error::$*"; BAD=1; }
+crashed() { adb logcat -d > $O/log.txt; if grep -A25 "FATAL EXCEPTION" $O/log.txt | grep -q "$P"; then grep -A25 "FATAL EXCEPTION" $O/log.txt; exit 1; fi; }
+who() { adb shell dumpsys input | grep -A4 "FocusedWindows" | grep -oE "MainActivity|DashActivity|XServerDisplayActivity|<none>" | head -1; }
+expect() { local w; w=$(who); if [[ " $2 " == *" $w "* ]]; then say "$1: $w"; else bad "$1: controls are with '$w', expected $2"; fi; }
+ui() { python3 runners-test/ui.py "$@"; }

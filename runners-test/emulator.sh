@@ -1,9 +1,8 @@
 #!/bin/bash
 # Opens the app on an emulator with a simulated second screen the size of the Thor's, waits for the first-run setup,
 # then launches a stand-in Windows program the way a person would. It can't show how the game performs: that needs the Thor's own chip.
-P=com.winlator.cmod; O=emulator-out; DATA=/data/data/$P; GAME=/sdcard/RunnersDualScreen/games/alpha; mkdir -p $O
-say() { echo "== $*"; }
-crashed() { adb logcat -d > $O/log.txt; if grep -A25 "FATAL EXCEPTION" $O/log.txt | grep -q "$P"; then grep -A25 "FATAL EXCEPTION" $O/log.txt; exit 1; fi; }
+. runners-test/lib.sh
+GAME=/sdcard/RunnersDualScreen/games/alpha
 adb shell wm size 1920x1080; adb shell wm density 400
 adb shell settings put global overlay_display_devices 1240x1080/400
 adb install -g Runners-Dual-Screen.apk || exit 1
@@ -34,15 +33,11 @@ adb push fake-game.exe $GAME/Night-Runners.exe
 adb shell "printf 'Test Maker\nTest Racer\n' > $GAME/Night-Runners_Data/app.info"
 H=$(adb shell "ls -d $DATA/files/imagefs/home/xuser-*" | tr -d '\r' | head -1)
 adb shell "mkdir -p '$H/.wine/drive_c/users/xuser/AppData/LocalLow/Test Maker/Test Racer' && echo progress > '$H/.wine/drive_c/users/xuser/AppData/LocalLow/Test Maker/Test Racer/SaveFile.es3' && chown -R \$(stat -c %u:%g $DATA/files) '$H/.wine/drive_c/users/xuser/AppData' && restorecon -R '$H/.wine/drive_c/users/xuser/AppData'"
-X=$DATA/shared_prefs/garage.xml
 adb shell "sed 's#</map>#<string name=\"alpha.exePath\">/storage/emulated/0/RunnersDualScreen/games/alpha/Night-Runners.exe</string></map>#' $X > /data/local/tmp/g.xml && cat /data/local/tmp/g.xml > $X && ls -l $X"
 adb logcat -c
 adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity; sleep 12
-who() { adb shell dumpsys input | grep -A4 "FocusedWindows" | grep -oE "MainActivity|DashActivity|XServerDisplayActivity|<none>" | head -1; }
 launched() { adb shell "ls /sdcard/RunnersDualScreen/launch/" 2>/dev/null | grep -q desktop; }
 applog() { adb logcat -d --pid="$(adb shell pidof $P | tr -d '\r')" | cut -c1-300 | grep -v "HostConnection\|EGL_emulation\|gralloc" | tail -${1:-60}; }
-expect() { local w; w=$(who); if [[ " $2 " == *" $w "* ]]; then say "$1: $w"; else echo "::error::$1: controls are with '$w', expected $2"; BAD=1; fi; }
-BAD=
 PID=$(adb shell pidof $P | tr -d "\r")
 expect "menu, untouched" "MainActivity"
 adb shell input -d 1 tap 620 22; sleep 2
@@ -67,26 +62,7 @@ adb shell dumpsys activity processes | grep -i "anr" | head -5; grep -i "ANR in 
 adb shell "ls $DATA/no_backup/saves/alpha" | grep -q "save.zip" && say "progress was backed up when the game closed" || { echo "::error::No save backup."; adb shell "grep saveNote $X"; BAD=1; }
 sleep 10; expect "back in the launcher after the game" "MainActivity DashActivity"
 
-say "updating the app from inside"
 adb shell "grep -o 'update.checked[^/]*' $X" | grep -q 'value="[1-9]' && say "it asked the real GitHub page for a newer version" || { echo "::error::The update check didn't finish."; adb shell cat $X | cut -c1-600; BAD=1; }
-# stands in for a finished download: this same APK, listed as version 9.9
-adb shell am force-stop $P
-C=/sdcard/Android/data/$P/cache/upstream-update; adb shell mkdir -p $C; adb push Runners-Dual-Screen.apk $C/runners-9.9-alpha.apk > /dev/null
-adb shell "chown -R \$(stat -c %u $DATA/files) $C; chmod -R 777 $C" 2>/dev/null
-SIZE=$(stat -c %s Runners-Dual-Screen.apk)
-adb shell "sed 's#<string name=\"update\">[^<]*</string>##; s#</map>#<string name=\"update\">{\&quot;version\&quot;:\&quot;9.9-alpha\&quot;,\&quot;size\&quot;:$SIZE}</string></map>#' $X > /data/local/tmp/g.xml && cat /data/local/tmp/g.xml > $X"
-adb shell appops set $P REQUEST_INSTALL_PACKAGES allow
-WAS=$(adb shell dumpsys package $P | grep lastUpdateTime)
-adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity > /dev/null; sleep 15
-adb shell input -d 0 tap 1805 75; sleep 2; adb exec-out screencap -p > $O/update.png; adb shell input -d 0 tap 1425 492; sleep 10
-adb exec-out screencap -p > $O/installer.png
-adb shell uiautomator dump /sdcard/ui.xml > /dev/null; adb shell cat /sdcard/ui.xml > $O/ui.xml
-B=$(grep -oiE 'text="(update|install)"[^>]*bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' $O/ui.xml | tail -1 | grep -oE '[0-9]+,[0-9]+' | tr '\n,' '  ')
-if [ -n "$B" ]; then set -- $B; say "Android's installer opened"; adb shell input -d 0 tap $((($1+$3)/2)) $((($2+$4)/2)); else
-  echo "::error::Android's installer didn't open."; BAD=1; adb shell dumpsys activity activities | grep -E "ResumedActivity|topResumed"; adb shell "ls -l $C; grep -o 'name=\"update\">[^<]*' $X"; grep -oE 'text="[^"]+"' $O/ui.xml | head -20; fi
-NOW=$WAS; for i in $(seq 1 24); do sleep 5; NOW=$(adb shell dumpsys package $P | grep lastUpdateTime); [ -n "$NOW" ] && [ "$NOW" != "$WAS" ] && break; done
-if [ -n "$NOW" ] && [ "$NOW" != "$WAS" ]; then say "the app was replaced"; else echo "::error::The app wasn't replaced. $NOW"; BAD=1; fi
-adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity > /dev/null; sleep 15
-expect "after the update" "MainActivity DashActivity"
+APK=Runners-Dual-Screen.apk; . runners-test/updater.sh
 adb shell "grep -q alpha.exePath $X && ls $DATA/no_backup/saves/alpha/*save.zip && ls -d $DATA/files/imagefs/home/xuser-1" > /dev/null && say "games, saves and setup are still there" || { echo "::error::The update lost something."; BAD=1; }
-[ -z "$BAD" ]
+crashed; [ -z "$BAD" ]
