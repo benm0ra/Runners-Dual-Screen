@@ -11,8 +11,9 @@ JNIEXPORT jstring JNICALL Java_com_winlator_cmod_core_GPUInformation_getRenderer
 keytool -genkeypair -keystore test.jks -storepass testing -keypass testing -alias k -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Test"
 "$BT/zipalign" -p -f 4 $APK aligned.apk && mv aligned.apk $APK && "$BT/apksigner" sign --ks test.jks --ks-pass pass:testing $APK || exit 1
 two_screens
-adb install -g $APK || exit 1
-adb root; adb wait-for-device; adb logcat -G 16M; adb logcat -c
+adb root; adb wait-for-device; sleep 3
+adb install --no-incremental -g $APK || exit 1 # an incremental one is undone when adb restarts
+adb logcat -G 16M; adb logcat -c
 V=$(grep -oE 'LATEST_VERSION = [0-9]+' app/src/main/java/com/winlator/cmod/xenvironment/ImageFsInstaller.java | grep -oE '[0-9]+')
 adb shell "mkdir -p $DATA/files/imagefs/.winlator $DATA/files/imagefs/home/xuser-1; echo $V > $DATA/files/imagefs/.winlator/.img_version
   echo '{\"id\":1,\"name\":\"Night-Runners\"}' > $DATA/files/imagefs/home/xuser-1/.container; chown -R \$(stat -c %u:%g $DATA) $DATA/files; restorecon -R $DATA/files"

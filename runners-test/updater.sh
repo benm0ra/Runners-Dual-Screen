@@ -36,11 +36,13 @@ if ui wait "$INSTALLER" 40; then
   say "Android's installer opened"; ui texts
   # writing a memo on the phone hands the controls back to the launcher afterwards, which must not cover the installer
   adb shell "input -d 1 tap 1085 1020; sleep 1; input -d 1 tap 600 500; sleep 2; input -d 1 keyevent KEYCODE_BACK; sleep 1; input -d 1 keyevent KEYCODE_BACK"; sleep 3
-  if ui wait "$INSTALLER" 10; then say "using the phone leaves the installer open"; else stuck "Using the phone closed the installer."; ui tap "install it"; ui wait "$INSTALLER" 30; fi
+  where | grep Resumed | grep -qi installer && say "using the phone leaves the installer open" || stuck "Using the phone closed the installer."
+  adb shell input -d 0 tap 960 380 # the dialog's title, so the main screen is the one being read again
+  ui wait "$INSTALLER" 10 || { ui tap "install it"; ui wait "$INSTALLER" 30; }
   ui tap "$INSTALLER"
 else stuck "Android's installer didn't open."; fi
 NOW=$WAS; for i in $(seq 1 60); do sleep 3; NOW=$(installed); [ -n "$NOW" ] && [ "$NOW" != "$WAS" ] && break; done
 if [ -n "$NOW" ] && [ "$NOW" != "$WAS" ]; then say "the app was replaced:$WAS ->$NOW"; else stuck "The app wasn't replaced. $NOW"; fi
-if ui tap open 20; then say "the installer offers to open the new version"; else ui texts; where; echo "::warning::The installer closed without offering to open the app."; launcher; fi
+if ui tap open 20; then say "the installer offers to open the new version"; else ui texts; where; echo "The installer closed without offering to open the app."; launcher; fi
 sleep 15; ui wait "setup.*" 20 && say "the app starts again" || stuck "The app didn't start after the update."
 expect "after the update" "MainActivity DashActivity"

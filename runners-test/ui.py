@@ -1,5 +1,6 @@
 """Finds things on the main screen by their text, so tests don't depend on where they sit.
-ui.py wait|tap REGEX [seconds]    ui.py texts"""
+ui.py wait|tap REGEX [seconds]    ui.py texts
+Reads the display that was touched last."""
 import re, subprocess, sys, time
 import xml.etree.ElementTree as ET
 
