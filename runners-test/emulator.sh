@@ -1,22 +1,45 @@
 #!/bin/bash
-# Opens the app on an emulator with a simulated second screen the size of the Thor's, and fails if it crashes.
-# It can't show how the game runs: that needs the Thor's own chip.
-set -x
-P=com.winlator.cmod; mkdir -p emulator-out
+# Opens the app on an emulator with a simulated second screen the size of the Thor's, waits for the first-run setup,
+# then launches a stand-in Windows program the way a person would. It can't show how the game performs: that needs the Thor's own chip.
+P=com.winlator.cmod; O=emulator-out; DATA=/data/data/$P; GAME=/sdcard/RunnersDualScreen/games/alpha; mkdir -p $O
+say() { echo "== $*"; }
+crashed() { adb logcat -d > $O/log.txt; if grep -A25 "FATAL EXCEPTION" $O/log.txt | grep -q "$P"; then grep -A25 "FATAL EXCEPTION" $O/log.txt; exit 1; fi; }
 adb shell wm size 1920x1080; adb shell wm density 400
 adb shell settings put global overlay_display_devices 1240x1080/400
-adb shell getprop ro.product.cpu.abilist
 adb install -g Runners-Dual-Screen.apk || exit 1
-adb logcat -c
+adb root; adb wait-for-device; adb logcat -G 16M; adb logcat -c
 adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity
 sleep 20
-adb exec-out screencap -p > emulator-out/top.png
-D=$(adb shell dumpsys SurfaceFlinger --display-id | grep -oE 'Display [0-9]+' | awk 'NR==2{print $2}')
-[ -n "$D" ] && adb exec-out screencap -p -d "$D" > emulator-out/second.png
-adb shell dumpsys activity activities > emulator-out/activities.txt
-sleep 240 # the first-run setup unpacks about 2 GB
-adb exec-out screencap -p > emulator-out/after-setup.png
-adb logcat -d > emulator-out/log.txt
-grep -q "com.thorgarage.launcher.DashActivity" emulator-out/activities.txt || echo "::warning::The phone didn't open on the second screen."
-if grep -A25 "FATAL EXCEPTION" emulator-out/log.txt | grep -q "$P"; then grep -A25 "FATAL EXCEPTION" emulator-out/log.txt; exit 1; fi
-adb shell pidof $P || { echo "The app isn't running any more."; exit 1; }
+adb exec-out screencap -p > $O/top.png
+adb shell dumpsys activity activities > $O/activities.txt
+grep -q "com.thorgarage.launcher.DashActivity" $O/activities.txt && say "phone opened on the second screen" || echo "::warning::The phone didn't open on the second screen."
+
+say "waiting for the first-run setup"; T=$SECONDS; READY=
+while [ $((SECONDS-T)) -lt 900 ]; do
+  adb shell "grep -l Night-Runners $DATA/files/imagefs/home/*/.container" 2>/dev/null | grep -q container && { READY=1; break; }
+  sleep 10
+done
+crashed
+adb shell "du -sh $DATA/files/imagefs; ls -a $DATA/files/imagefs/home; df -h /data"
+[ -n "$READY" ] || { echo "Setup didn't finish in 15 minutes."; grep -i "$P\|winlator\|imagefs" $O/log.txt | tail -60; exit 1; }
+say "setup finished after $((SECONDS-T+20)) seconds"
+sleep 20
+
+say "launching the stand-in game"
+adb shell am force-stop $P
+adb shell mkdir -p $GAME/Night-Runners_Data
+adb push fake-game.exe $GAME/Night-Runners.exe
+X=$DATA/shared_prefs/garage.xml
+adb shell "sed 's#</map>#<string name=\"alpha.exePath\">/storage/emulated/0/RunnersDualScreen/games/alpha/Night-Runners.exe</string></map>#' $X > /data/local/tmp/g.xml && cat /data/local/tmp/g.xml > $X && ls -l $X"
+adb logcat -c
+adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity; sleep 12
+adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb exec-out screencap -p > $O/ready.png; adb shell input keyevent KEYCODE_BUTTON_A
+RAN=; for i in $(seq 1 24); do sleep 10; adb shell "cat $GAME/it-ran.txt" 2>/dev/null | grep "Windows program ran" && { RAN=1; break; }; done
+adb exec-out screencap -p > $O/game.png
+crashed
+adb shell dumpsys activity activities > $O/activities-game.txt; grep -E "ResumedActivity|topResumed" $O/activities-game.txt
+adb shell "cat '/sdcard/RunnersDualScreen/launch/Night-Runners Private Alpha.desktop'"
+adb shell ps -A | grep -i "wine\|box64\|\.exe\|$P"
+grep -q "XServerDisplayActivity" $O/activities-game.txt || { echo "The game screen never opened."; tail -80 $O/log.txt; exit 1; }
+say "game screen opened"
+if [ -n "$RAN" ]; then say "the Windows program ran"; else echo "::warning::The game screen opened, but the Windows program didn't report back. This emulator may not be able to run it."; grep -i "wine\|box64\|fex\|guest\|exec\|winlator" $O/log.txt | tail -80; fi
