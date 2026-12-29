@@ -200,6 +200,9 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
         s.frameGen = o.getBoolean("frameGen");
         s.lowLatency = o.getBoolean("lowLatency");
         s.extraArgs = o.getString("extraArgs");
+        s.steady = o.optBoolean("steady");
+        s.sound = o.optBoolean("sound", true);
+        s.otherDecoder = o.optBoolean("otherDecoder");
         return s;
     }
 
@@ -241,8 +244,17 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
     /** signature says which itch.io upload this is, or "" when we can't know. */
     static void remember(SharedPreferences prefs, String kind, Core.Game g, String signature) throws IOException {
         if (g == null) throw new IOException("The game disappeared while importing. Try again.");
+        videos(prefs, kind, false); // a folder that is about to be forgotten gets its files back
         prefs.edit().putString(kind + ".exePath", new File(g.dir, g.exe).getPath()).putString(kind + ".upload", signature)
             .putString(kind + ".unity", g.unity).putString(kind + ".backend", g.backend).apply();
+    }
+
+    /** Sets a build's loose videos aside or puts them back. It's noted before anything is renamed, so a crash can't make the app forget. */
+    static synchronized void videos(SharedPreferences prefs, String kind, boolean aside) {
+        String exe = prefs.getString(kind + ".exePath", "");
+        if (!exe.endsWith(".exe") || !aside && !prefs.getBoolean(kind + ".aside", false)) return;
+        if (aside) prefs.edit().putBoolean(kind + ".aside", true).commit();
+        if (Core.setVideos(new File(exe), aside) == 0) prefs.edit().remove(kind + ".aside").commit();
     }
 
     JSONObject itchState() throws JSONException {
@@ -419,6 +431,11 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             return now.isEmpty() ? prefs().getString("outcome", "{}") : now;
         }
         @JavascriptInterface public void stopTry() { RunLog.stopSearch(); }
+        /** The person's answer to "Is it working?". */
+        @JavascriptInterface public void answer(boolean yes) { RunLog.answer(yes); }
+        @JavascriptInterface public int videos(String kind) { File exe = known(kind) ? exeOf(kind) : null; return exe == null ? 0 : Core.videos(exe); }
+        /** Puts videos back unless the build's settings skip them. Not while a game is open. */
+        @JavascriptInterface public void tidyVideos(String kind, boolean skip) { if (!skip && !playing && known(kind) && RunLog.outcome().isEmpty()) Screen.videos(prefs(), kind, false); }
         @JavascriptInterface public String drivers() { return Engine.drivers(Screen.this).toString(); }
 
         @JavascriptInterface public String getData() { return prefs().getString("data", "{}"); }
@@ -559,6 +576,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
         @JavascriptInterface public void remove(final String kind) {
             if (busy || !known(kind)) return;
             File exe = exeOf(kind);
+            Screen.videos(prefs(), kind, false);
             prefs().edit().remove(kind + ".exePath").remove(kind + ".upload").apply();
             if (exe == null || !exe.getPath().startsWith(managedDir(kind).getPath() + "/")) return;
             busy = true; // blocks a new import until the old files are gone
@@ -584,6 +602,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 else if (open != null && !openKind.equals(kind)) return title(openKind) + " is still open. Go back to it and quit first.";
                 Core.Settings s = settings(json);
                 Core.setThreads(exe, new JSONObject(json).optBoolean("threads"));
+                Screen.videos(prefs(), kind, new JSONObject(json).optBoolean("skipVideos"));
                 File dir = new File(home(), "launch");
                 if (!dir.isDirectory() && !dir.mkdirs()) return "Couldn't create " + dir;
                 File f = new File(dir, "Night-Runners " + title(kind) + ".desktop");
@@ -594,7 +613,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                     .putExtra("runnersEdition", kind).putExtra("container_id", container).putExtra("shortcut_path", f.getPath()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 JSONObject o = new JSONObject(json);
                 String run = o.optString("runId");
-                game.putExtra("runId", run).putExtra("runExe", exe.getName()).putExtra("runAsk", o.optBoolean("ask"));
+                game.putExtra("runId", run).putExtra("runExe", exe.getName()).putExtra("runAsk", o.optBoolean("ask")).putExtra("runJudge", o.optBoolean("judge"));
                 if (o.has("try")) game.putExtra("runTry", o.getString("try"));
                 prefs().edit().putString("outcome", new JSONObject().put("run", run).put("state", "running").toString()).commit(); // still there if the app is killed
                 CarFeed.start();

@@ -59,6 +59,9 @@ public class WatchTest {
         w = start(true); w.drawn(t += 1000); run(w, 600, true, 60, 0); was(w, "running", "", "but anything that keeps working after drawing is left alone");
         w = start(true); run(w, 6, true, 90, 0); w.drawn(t); for (int i = 0; i < 300; i++) { t += 2000; w.processes(t, true, cpu += 100); w.check(t); } was(w, "running", "", "without a frame counter it never guesses");
         w.closing(t); was(w, "unsure", "", "so closing it asks the person");
+        // Stuck on a picture: the person judges.
+        w = start(true); w.judge = true; w.drawn(t += 1000); run(w, 30, true, 90, 30); ok(!w.ready(t), "doesn't ask too soon"); run(w, 200, true, 90, 30); ok(w.ready(t) && w.state().equals("running"), "a picture alone never counts as working, and nothing is closed without an answer");
+        w.answer(t, false); was(w, "failed", "stuck", "No goes on"); w = start(true); w.judge = true; w.drawn(t += 1000); run(w, 50, true, 90, 30); w.answer(t, true); was(w, "works", "", "Yes keeps it");
         // The person.
         w = start(true); run(w, 10, true, 90, 0); w.stop(t); was(w, "stopped", "", "Stop is remembered"); w.ended(t, 0); ok(w.state().equals("stopped"), "whatever happens after");
         w = start(true); w.closing(t); was(w, "stopped", "", "closing the game stops too");
@@ -71,9 +74,20 @@ public class WatchTest {
         JSONObject f = new JSONObject("{\"kind\":\"alpha\",\"on\":false,\"tries\":[{\"text\":\"safest settings\",\"res\":\"failed\",\"secs\":9,\"why\":\"The game crashed while starting.\",\"set\":{\"dxvk\":\"1.10.3\"},\"log\":[\"err: one\"]},{\"text\":\"other\",\"res\":\"works\",\"set\":{}}]}");
         String r = LaunchWatch.history(f); ok(r.contains("Try 1: safest settings. failed after 9 s. The game crashed") && r.contains("| err: one") && r.contains("Try 2: other. works"), "the report lists every try");
         ok(LaunchWatch.history(null).isEmpty() && LaunchWatch.history(new JSONObject()).isEmpty(), "and nothing when there was no search");
+        // The game's videos.
+        java.io.File dir = java.nio.file.Files.createTempDirectory("vid").toFile(), exe = new java.io.File(dir, "G.exe"), st = new java.io.File(dir, "G_Data/StreamingAssets/a"); st.mkdirs();
+        for (String v : new String[]{"intro.mp4", "b.WebM", "bank.bin"}) Core.write(new java.io.File(st, v), v);
+        ok(Core.videos(exe) == 2, "finds loose videos"); ok(Core.setVideos(exe, true) == 2 && !new java.io.File(st, "intro.mp4").exists() && new java.io.File(st, "bank.bin").exists(), "sets only those aside");
+        ok(Core.setVideos(exe, true) == 2 && st.list().length == 3, "twice changes nothing"); new java.io.File(st, "b.WebM" + Core.ASIDE).renameTo(new java.io.File(st, "b.WebM")); // as if cut off halfway
+        ok(Core.setVideos(exe, false) == 0 && Core.read(new java.io.File(st, "intro.mp4")).equals("intro.mp4") && st.list().length == 3, "puts them back, also after being cut off halfway");
+        Core.setVideos(exe, true); Core.write(new java.io.File(st, "intro.mp4"), "new"); Core.setVideos(exe, false); ok(Core.read(new java.io.File(st, "intro.mp4")).equals("new") && st.list().length == 4, "never over a newer file, and never deletes");
+        ok(Core.videos(new java.io.File("/nowhere/x.exe")) == 0, "no folder, no videos");
         // Launch file.
         Core.Settings s = new Core.Settings(); s.extraArgs = "-screen-fullscreen 0"; ok(Core.unityArgs(s).equals("-screen-width 1280 -screen-height 720 -screen-fullscreen 0"), "window instead of full screen");
         s.dxvk = "wined3d"; String d = Core.shortcut("x", new java.io.File("/s/a.exe"), 1, s, ""); ok(d.contains("\ndxwrapper=wined3d\n") && d.contains("\ngraphicsDriver=freedreno\n") && !d.contains("version=wined3d"), "basic graphics translator");
+        s = new Core.Settings(); s.steady = true; s.sound = false; s.otherDecoder = true; d = Core.shortcut("x", new java.io.File("/s/a.exe"), 1, s, "");
+        ok(d.contains(";presentMode=fifo;") && d.contains("\nenvVars=TU_DEBUG=noconform,sysmem WINEDLLOVERRIDES=mmdevapi=d\n") && d.contains("\nbuiltinDecoder=ffmpeg\n"), "screen, sound and video settings arrive");
+        d = Core.shortcut("x", new java.io.File("/s/a.exe"), 1, new Core.Settings(), ""); ok(d.contains(";presentMode=mailbox;") && !d.contains("mmdevapi") && !d.contains("builtinDecoder"), "and nothing changes without them");
         System.out.println(n + " launch checks passed");
     }
 }

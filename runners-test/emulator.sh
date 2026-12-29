@@ -72,10 +72,15 @@ say "finding settings that work"
 find() { adb shell cat $X | sed 's/&quot;/"/g' | tr '\n' ' ' | grep -oE '"find":\{.*' | head -1; }
 tries() { find | grep -oE '"res":"'$1'"' | wc -l; }
 adb exec-out screencap -p > $O/find-offer.png
+V=$GAME/Night-Runners_Data/StreamingAssets; adb shell "mkdir -p $V && echo video > $V/intro.mp4"
+adb shell settings put global animator_duration_scale 0 # a moving progress bar keeps the screen from being read
+ASIDE=
 adb shell input keyevent KEYCODE_BUTTON_A # "Find settings that work" is already chosen
 T=$SECONDS; SHOT=; while [ $((SECONDS-T)) -lt 420 ]; do
   [ -z "$SHOT" ] && [ "$(who)" = XServerDisplayActivity ] && { sleep 1; adb exec-out screencap -p > $O/find-game.png; adb shell uiautomator dump /sdcard/try.xml > /dev/null 2>&1; adb shell cat /sdcard/try.xml > $O/try.xml 2>/dev/null; SHOT=1; }
+  adb shell ls $V 2>/dev/null | grep -q aside && ASIDE=1
   [ "$(tries failed)" -ge 8 ] && break; sleep 3; done
+adb shell settings put global animator_duration_scale 1
 sleep 12; adb exec-out screencap -p > $O/find-end.png
 find | grep -oE '"text":"[^"]*"|"res":"[^"]*"|"why":"[^"]*"' | cut -c1-120
 [ "$(tries failed)" = 8 ] && find | grep -q '"on":false' && say "eight tries, then it stopped by itself, after $((SECONDS-T)) seconds" || { echo "::error::The search ran $(tries failed) tries."; find | cut -c1-600; BAD=1; }
@@ -86,6 +91,7 @@ adb shell "sed 's/&quot;/\"/g' $X" | grep -oE '"tunes":\{"alpha":\{[^}]*\}' | gr
 adb shell input keyevent KEYCODE_BUTTON_A; sleep 4 # Copy report
 adb shell "grep -c '^Try ' /sdcard/RunnersDualScreen/logs/report.txt" | grep -q 8 && say "the report lists every try" || { echo "::error::The report doesn't list the tries."; BAD=1; }
 adb shell "grep -A6 '^Try 1' /sdcard/RunnersDualScreen/logs/report.txt" | cut -c1-200
+[ -n "$ASIDE" ] && [ "$(adb shell cat $V/intro.mp4 | tr -d '\r')" = video ] && say "the game's video was set aside for one try and put back" || { echo "::error::The video: aside '$ASIDE'"; adb shell ls -l $V; BAD=1; }
 say "stopping a search from the phone"
 adb shell am force-stop $P; adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity > /dev/null; sleep 12
 [ "$(who)" = MainActivity ] || adb shell input -d 0 tap 700 60

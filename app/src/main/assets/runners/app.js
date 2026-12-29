@@ -107,7 +107,7 @@ const PAGES = {
       sw("hud", "FPS counter", "", tune().hud);
   },
   speed() {
-    const s = tune(), on = [s.fastMemory, s.threads, s.forceVulkan, s.extraArgs].filter(Boolean).length;
+    const s = tune(), on = [s.fastMemory, s.threads, s.forceVulkan, s.extraArgs, s.steady, !s.sound, s.otherDecoder, s.skipVideos].filter(Boolean).length;
     return autoPanel() + seg("fps", "Frame cap", "A steady 30 often feels better than a jumpy 45.", [[30, "30"], [40, "40"], [60, "60"], [0, "Off"]]) +
       seg("preset", "CPU mode", "How boldly Windows code is translated. Go safer if the game crashes.", [["COMPATIBILITY", "Safe"], ["INTERMEDIATE", "Middle"], ["PERFORMANCE", "Fast"], ["EXTREME", "Extreme"]]) +
       sw("frameGen", "Frame generation", "Adds an in-between frame for each real one. Looks smoother, but steering reacts a little later.", s.frameGen) +
@@ -117,6 +117,10 @@ const PAGES = {
       sw("fastMemory", "Fast graphics memory", isTurnip(s) ? "May raise FPS. Turn it off if you see flickering or blocks." : "Only works with a Turnip driver.", s.fastMemory, "Turnip") +
       sw("threads", "Draw with more cores", "Edits one game setting and keeps a copy, so turning it off puts it back.", s.threads, "Threaded rendering") +
       sw("forceVulkan", "Direct graphics", "Skips the translator. Only works if the build includes Vulkan.", s.forceVulkan, "Vulkan") +
+      sw("skipVideos", "Skip the game's videos", "For a build that sticks on its intro. Sets its video files aside and puts them back when you turn this off.", s.skipVideos) +
+      sw("otherDecoder", "Other video decoder", "Try it if videos stay black.", s.otherDecoder, "FFmpeg") +
+      sw("steady", "In step with the screen", "Try it if the picture tears or stays black.", s.steady, "FIFO") +
+      sw("sound", "Sound", "Turn it off if the game crashes while starting.", s.sound) +
       `<div class="row" style="margin-top:12px"><button class="btn" data-act="args">${s.extraArgs ? "Launch options: " + esc(s.extraArgs) : "Add launch options"}</button></div>`);
   },
   news() {
@@ -447,7 +451,7 @@ function start(test) {
   const back = test === "find" && outcome().live && findLast(D.find), at = back ? +back.run : Date.now(); // back to a try that's still open
   const before = D.run, t = test === "find" ? back || findNext(D.find, String(at)) : null;
   if (test === "find" && !t) return findOver();
-  const s = t ? findTune(D.find, t) : test ? autoTune(D.auto) : tune(), more = { runId: String(at), ask: !test };
+  const s = t ? findTune(D.find, t) : test ? autoTune(D.auto) : tune(), more = { runId: String(at), ask: !test, judge: !!t && D.find.stuck };
   D.run = { kind: D.current, at, asked: false, on: true, level: N.battery.level, hot: N.battery.temp, settings: Object.assign({}, s) };
   if (t) { D.run.find = true; more.try = findTitle() + ": " + t.text; }
   else if (test) more.sampleId = D.run.auto = D.auto.id = String(at);
@@ -474,13 +478,13 @@ function findPanel() {
 /* On the phone during the whole search. */
 function findPage() {
   const f = D.find, t = findLast(f), o = running() ? outcome() : {}, stop = `<button class="btn" data-act="findStop">Stop looking</button>`;
-  const now = !t ? "Starting the first try." : t.res || o.state === "failed" ? "That didn't work. Trying the next one." : o.state === "stopped" ? "Stopping." : o.drawn ? "It drew something. Checking that it keeps running." : "Waiting for the first picture" + (o.secs ? ", " + o.secs + " seconds so far." : ".");
-  return `<h1>${t ? findTitle() : "Looking"}</h1><p>${t ? esc(cap(t.text)) : ""}</p><p class="say">"Let me try a few things."</p><p>${now}</p><p>The game may open and close a few times. You don't need to do anything.</p>${stop}`;
+  const now = !t ? "Starting the first try." : t.res || o.state === "failed" ? "That didn't work. Trying the next one." : o.state === "stopped" ? "Stopping." : o.ready ? "Look at the game. Is it working?" : o.drawn ? f.stuck ? "It shows something. Give it a moment." : "It drew something. Checking that it keeps running." : "Waiting for the first picture" + (o.secs ? ", " + o.secs + " seconds so far." : ".");
+  return `<h1>${t ? findTitle() : "Looking"}</h1><p>${t ? esc(cap(t.text)) : ""}</p><p class="say">"Let me try a few things."</p><p>${now}</p><p>The game may open and close a few times. ${f.stuck ? "After each try the app asks whether it works." : "You don't need to do anything."}</p>${o.ready ? `<div class="picks"><button class="btn" data-act="findYes">Yes, keep these</button><button class="btn" data-act="findNo">No, try the next</button></div>` : ""}${stop}`;
 }
-function findStart() {
+function findStart(stuck) {
   let drivers = [];
   try { drivers = JSON.parse(Native.drivers()); } catch (e) {}
-  D.find = findNew(D.current, tune(), drivers);
+  D.find = findNew(D.current, tune(), drivers, stuck, Native.videos(D.current));
   save(); render(); go("find");
 }
 let findTimer = 0;
@@ -530,16 +534,18 @@ function findWorked(back) {
     D.saved = D.saved.filter(p => p.name !== "Found to work" && !same(s, p.set)); D.saved.unshift({ name: "Found to work", set });
     if (D.run && D.run.find) D.run.find = false;
   }
-  if (back) f.told = true;
+  if (back) { f.told = true; tidyVideos(); }
   save(); render();
-  if (back) choose("Found settings that work", TITLE[k] + " ran with this: " + findLast(f).text + ". It's in use now, and saved under Profiles. These settings are safe but slow, so Auto Tune is a good next step.", ["Launch", "Auto Tune", "Close"], i => { if (i === 0) go(); if (i === 1) { tab = "speed"; render(); ACT.autoStart(); } });
+  if (back) choose("Found settings that work", TITLE[k] + " ran with this: " + findLast(f).text + ". It's in use now, and saved under Profiles. These settings are safe but slow, so Auto Tune is a good next step.", ["Launch", "Auto Tune", "It got stuck", "Close"], i => { if (i === 0) go(); if (i === 1) { tab = "speed"; render(); ACT.autoStart(); } if (i === 2) findStart(true); });
 }
+/* Videos that a try set aside go back, unless the build's own settings skip them. */
+const tidyVideos = () => { for (const k of KINDS) Native.tidyVideos(k, !!D.tunes[k].skipVideos); };
 function findOver() {
   const n = D.find.tries.length;
-  D.find.on = false; save(); render();
+  D.find.on = false; save(); tidyVideos(); render();
   choose("None of them worked", "The game didn't run with any of the " + n + " sets of settings. Your own settings are as they were. Copy the report and send it for help. It lists every try and what went wrong.", ["Copy report", "Close"], i => { if (!i) report(); });
 }
-function findStopped() { tell("Search stopped", "Your own settings are as they were. You can start again under Setup, Help."); }
+function findStopped() { tidyVideos(); tell("Search stopped", "Your own settings are as they were. You can start again under Setup, Help."); }
 /* A normal launch that never drew anything. Returns false when that isn't what happened. */
 function startFailed() {
   const o = outcome(), r = D.run;
@@ -654,7 +660,7 @@ function report() { Native.copy(Native.report(D.current, JSON.stringify(tune()))
 
 /* ---------- actions ---------- */
 
-const changed = () => { D.memory[D.current].last = null; save(); render(); };
+const changed = () => { D.memory[D.current].last = null; save(); tidyVideos(); render(); };
 const ACT = {
   connect, check() { working("Checking itch.io"); Native.itchCheck(false); },
   disconnect() { choose("Disconnect itch.io?", "This removes the key from this Thor. To cancel the key itself, delete it on itch.io.", ["Disconnect", "Keep it"], i => { if (!i) { Native.itchDisconnect(); refresh(); } }); },
@@ -674,7 +680,7 @@ const ACT = {
   },
   find() {
     if (running() || N.playing) return toast("Quit the game first");
-    choose("Find settings that work?", findWhat, ["Start", "Cancel"], i => { if (!i) findStart(); });
+    choose("What happens when you launch it?", findWhat + " If it shows something but sticks, the app asks you after each try.", ["Nothing shows up", "It shows something but sticks", "Cancel"], i => { if (i < 2) findStart(i === 1); });
   },
   findGo() { D = load(); finding() ? findReturn() : render(); },
   findStop() {
@@ -685,6 +691,7 @@ const ACT = {
     save(); render();
     if (!isDash) findStopped(); else toast("Search stopped");
   },
+  findYes() { Native.answer(true); toast("Saving these settings"); }, findNo() { Native.answer(false); toast("Trying the next ones"); },
   findUndo() { D.tunes[D.current] = Object.assign({}, DEFAULTS, D.find.orig); D.find = null; changed(); toast("Your old settings are back"); },
   autoGo() { go("auto"); },
   autoStop() { if (!D.auto) return; if (D.auto.runs.some(r => r.kept)) return autoFinish(); D.auto = null; save(); render(); toast("Auto Tune stopped"); },
@@ -867,6 +874,7 @@ setInterval(() => { const c = $(".clock"); if (c && c.textContent !== clock()) c
 if (!isDash && D.dash && N.displays > 1) Native.companion(true, false);
 if (!isDash && !N.engine.ready) N.engine.progress < 0 ? beginSetup() : engineSheet();
 /* Quitting a game restarts the app, so a run that was still going is over by the time this loads. */
+if (!isDash && !N.playing && !finding()) tidyVideos();
 if (!isDash && !N.playing && (running() || finding())) {
   endRun(true); render();
   if (N.engine.ready && !N.busy && (finding() || !D.run.asked && (Date.now() - D.run.at > 8000 || outcome().state === "failed"))) askRun();

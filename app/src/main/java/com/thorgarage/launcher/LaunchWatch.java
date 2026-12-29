@@ -26,7 +26,7 @@ final class LaunchWatch {
     private static final Pattern THREAD = Pattern.compile("^([0-9a-f]{4,8}):"), CRASHED = Pattern.compile("^wine: Unhandled .*\\(thread ([0-9a-f]+)\\)");
     private static final Pattern NO_GRAPHICS = Pattern.compile("^err: +Dxvk(Instance|Adapter|Device)?\\b.*([Nn]ot supported|[Ff]ailed)|DXVK: No adapters found|^err: .*Failed to (create D3D11 device|initialize DXVK)");
     private static final Pattern NO_ENGINE = Pattern.compile("^CANNOT LINK EXECUTABLE|^wine: (could not (load|exec|open)|failed to (load|start|open))|^wine client error|^wineserver: ");
-    private static final Pattern NOISE = Pattern.compile("winebth|OpenGL support is disabled|libGL|:fixme:");
+    private static final Pattern NOISE = Pattern.compile("winebth|readMonitorEdid|display metadata|OpenGL support is disabled|libGL|:fixme:");
 
     private final String exe;
     private final boolean trying;
@@ -37,6 +37,8 @@ final class LaunchWatch {
     private long seenAt = -1, goneAt = -1, busyAt = -1, cpuAt = -1, cpu, quietUntil = QUIET, mostUntil = MOST, decidedAt;
     private boolean alive, fatalKnown;
     private String fatal = "";
+    /** Only the person can tell whether it works, because the game shows something but gets stuck. */
+    boolean judge;
     private int afterCrash, plain;
 
     /** exe is the game's file name, or "" when it isn't known. trying means the app is looking for settings by itself. */
@@ -118,6 +120,13 @@ final class LaunchWatch {
     synchronized void closing(long now) { if (state.equals(RUNNING)) decide(now, real() || drawnAt >= 0 ? UNSURE : STOPPED); }
     synchronized void stop(long now) { if (state.equals(RUNNING) || state.equals(FAILED)) decide(now, STOPPED); }
 
+    /** There is something to judge: a picture that has been there for a while. */
+    synchronized boolean ready(long now) { return judge && state.equals(RUNNING) && drew() && now - since() >= 2 * STEADY; }
+    synchronized void answer(long now, boolean yes) {
+        if (!state.equals(RUNNING)) return;
+        if (yes) decide(now, WORKS); else fail(now, "stuck");
+    }
+
     /** The person wants to keep waiting. */
     synchronized void again(long now) {
         if (!state.equals(FAILED)) return;
@@ -144,7 +153,7 @@ final class LaunchWatch {
             // The game is on screen. From here, only one that is already dead counts as failed.
             boolean crashed = fatalKnown && fatal.equals("crash") && now - fatalAt >= GRAPHICS && lastFrame < fatalAt && realAt >= 0;
             if ((gone || crashed) && (trying || now - since() < STEADY)) fail(now, "closed");
-            else if (now - since() >= STEADY && (trying ? realAt >= 0 && now - lastFrame < 5000 && lastFrame > goneAt : true)) decide(now, WORKS);
+            else if (!judge && now - since() >= STEADY && (trying ? realAt >= 0 && now - lastFrame < 5000 && lastFrame > goneAt : true)) decide(now, WORKS);
             return state;
         }
         boolean dead = gone || !alive && seenAt >= 0;
@@ -165,6 +174,7 @@ final class LaunchWatch {
             : c.equals("engine") ? "Windows itself didn't start."
             : c.equals("gone") ? "The game closed before it drew anything."
             : c.equals("closed") ? "The game drew a picture, then closed."
+            : c.equals("stuck") ? "It showed something but didn't work."
             : c.equals("message") ? "The game only showed a small message window."
             : c.equals("quiet") ? "Nothing was drawn and nothing has happened for a while."
             : "Nothing was drawn after " + s + " seconds.";
@@ -180,7 +190,7 @@ final class LaunchWatch {
     /** For the page and for after the restart. */
     synchronized JSONObject json(String run, long now) throws JSONException {
         JSONObject o = new JSONObject().put("run", run).put("state", state).put("code", code).put("why", why).put("drawn", drew())
-            .put("secs", (state.equals(RUNNING) ? now : decidedAt) / 1000);
+            .put("ready", ready(now)).put("secs", (state.equals(RUNNING) ? now : decidedAt) / 1000);
         return state.equals(RUNNING) ? o : o.put("log", new JSONArray(key));
     }
 

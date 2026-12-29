@@ -1,5 +1,5 @@
 /* Tuning rules. No screen code, so it can be tested on its own. */
-const DEFAULTS={driver:"turnip27.0.0",resolution:"1280x720",fps:30,preset:"INTERMEDIATE",dxvk:"2.3.1",bigCores:true,fastMemory:false,forceVulkan:false,hud:true,sharpen:false,frameGen:false,lowLatency:false,threads:false,extraArgs:""};
+const DEFAULTS={driver:"turnip27.0.0",resolution:"1280x720",fps:30,preset:"INTERMEDIATE",dxvk:"2.3.1",bigCores:true,fastMemory:false,forceVulkan:false,hud:true,sharpen:false,frameGen:false,lowLatency:false,threads:false,extraArgs:"",steady:false,sound:true,otherDecoder:false,skipVideos:false};
 const PROFILES=[
  {name:"Battery",about:"540p sharpened, 30 FPS cap",set:{resolution:"960x540",sharpen:true,fps:30,preset:"PERFORMANCE",bigCores:false,fastMemory:false,frameGen:false,lowLatency:false}},
  {name:"Balanced",about:"720p, 30 FPS cap. Start here",set:{resolution:"1280x720",sharpen:false,fps:30,preset:"INTERMEDIATE",bigCores:true,fastMemory:false,frameGen:false,lowLatency:false}},
@@ -121,36 +121,44 @@ function autoResult(a){
 /* ---- Finding settings that work: launches the game with one set after another until it runs ---- */
 const FIND_MAX=8,BUNDLED="turnip27.0.0";
 /* What every try starts from: nothing that trades safety for speed. */
-const SAFE={resolution:"1280x720",fps:30,preset:"COMPATIBILITY",dxvk:"1.10.3",bigCores:false,fastMemory:false,forceVulkan:false,sharpen:false,frameGen:false,lowLatency:false,threads:false,extraArgs:""};
+const SAFE={resolution:"1280x720",fps:30,preset:"COMPATIBILITY",dxvk:"1.10.3",bigCores:false,fastMemory:false,forceVulkan:false,sharpen:false,frameGen:false,lowLatency:false,threads:false,extraArgs:"",steady:false,sound:true};
 /* drivers are the ones that are really on this device. The person's own settings are never touched during the search. */
-function findNew(kind,tune,drivers){return{kind,orig:Object.assign({},DEFAULTS,tune),drivers:(drivers||[]).slice(),tries:[],on:true,got:false};}
-/* Most likely fix first. The first two are the safest settings on each driver, and the rest change one more thing. */
+/* stuck means the game shows something but doesn't get further, so only the person can tell whether a try works. videos is how many loose ones the game has. */
+function findNew(kind,tune,drivers,stuck,videos){return{kind,orig:Object.assign({},DEFAULTS,tune),drivers:(drivers||[]).slice(),stuck:!!stuck,videos:videos||0,tries:[],on:true,got:false};}
+/* Most likely fix first. The first two are the safest settings on each driver, and the rest change one more thing.
+   A game that already shows something keeps the person's own settings for the first tries, which are about its videos. */
 function findList(f){
  const has=d=>f.drivers.includes(d),name=d=>d==="System"?"AYN's own graphics driver":d===BUNDLED?"community graphics driver":"added driver "+d;
- const own=["System",BUNDLED].filter(has),order=f.orig.driver==="System"?own.reverse():own; // start with the one that isn't failing now
+ const mine=["System",BUNDLED].filter(has),order=f.orig.driver==="System"?mine.reverse():mine; // start with the one that isn't failing now
  const list=[],add=(id,set,text,spare)=>list.push({id,set,text,spare:spare||0});
  const [a,b]=order.length?order:["System"];
+ const own=set=>Object.assign({},f.orig,set);
+ if(f.stuck){
+  if(f.videos)add("videos",own({skipVideos:true}),"without the game's videos");
+  add("decoder",own({skipVideos:false,otherDecoder:true}),"another video decoder");
+ }
  add("safe:"+a,{driver:a},"safest settings, "+name(a));
  if(b)add("safe:"+b,{driver:b},"safest settings, "+name(b));
- add("new:"+a,{driver:a,dxvk:"2.3.1"},"newer graphics translator, "+name(a));
- if(b)add("new:"+b,{driver:b,dxvk:"2.3.1"},"newer graphics translator, "+name(b));
+ add("new:"+a,{driver:a,dxvk:"2.3.1"},"newer graphics translator, "+name(a),f.stuck?3:0);
+ if(b)add("new:"+b,{driver:b,dxvk:"2.3.1"},"newer graphics translator, "+name(b),f.stuck?2:0);
  for(const d of f.drivers.filter(d=>d!=="System"&&d!==BUNDLED).slice(0,2))add("safe:"+d,{driver:d},name(d));
  // From here, use whichever driver got past the graphics stage, if one did.
  const past=f.tries.find(t=>/^(safe|new):/.test(t.id)&&t.res&&t.code!=="graphics"&&t.code!=="engine"),best=past?{driver:past.set.driver,dxvk:past.set.dxvk}:{driver:a};
- add("window",Object.assign({},best,{extraArgs:"-screen-fullscreen 0"}),"a window instead of full screen",1);
- add("single",Object.assign({},best,{extraArgs:"-force-d3d11-no-singlethreaded"}),"another way to hand over drawing work",2);
- add("vulkan",{driver:has(BUNDLED)?BUNDLED:a,forceVulkan:true},"direct graphics, without a translator");
- add("basic",{driver:a,dxvk:"wined3d"},"basic graphics translator, which needs no Vulkan");
+ add("simple",Object.assign({},best,{extraArgs:"-screen-fullscreen 0 -force-gfx-direct",steady:true}),"a window and simpler drawing");
+ add("sound",Object.assign({},best,{sound:false}),"without sound");
+ if(f.videos&&!f.stuck)add("videos",Object.assign({},best,{skipVideos:true}),"without the game's videos");
+ add("basic",{driver:a,dxvk:"wined3d"},"basic graphics translator, which needs no Vulkan",1);
+ add("vulkan",{driver:has(BUNDLED)?BUNDLED:a,forceVulkan:true},"direct graphics, without a translator",4); // most Unity builds, this one too, only bring D3D11
  while(list.length>FIND_MAX){const s=Math.max(...list.map(x=>x.spare));list.splice(list.findIndex(x=>x.spare===s),1);}
  return list;
 }
 /* The full settings of a try. The FPS counter is on because the app counts frames to tell a picture from an error message. */
-const findTune=(f,t)=>Object.assign({},f.orig,SAFE,t.set,{hud:true});
+const findTune=(f,t)=>Object.assign({},f.orig,t.set,{hud:true});
 /* Adds the next try and returns it, or ends the search. run is the id of its launch. */
 function findNext(f,run){
  const t=f.on&&f.tries.length<FIND_MAX?findList(f).find(x=>!f.tries.some(y=>y.id===x.id)):null;
  if(!t){f.on=false;return null;}
- const next={id:t.id,text:t.text,set:Object.assign({},SAFE,t.set),run};
+ const next={id:t.id,text:t.text,set:Object.assign({},t.set.resolution?{}:SAFE,t.set),run};
  f.tries.push(next);
  return next;
 }

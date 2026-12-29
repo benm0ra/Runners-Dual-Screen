@@ -47,6 +47,9 @@ public final class Core {
         public boolean sharpen = false;
         public boolean frameGen = false;
         public boolean lowLatency = false;
+        public boolean steady = false; // hand over pictures in step with the screen
+        public boolean sound = true;
+        public boolean otherDecoder = false; // for videos inside the game
         public String extraArgs = "";
     }
 
@@ -230,6 +233,47 @@ public final class Core {
         write(boot, b.append(THREADS).append("1\n").toString());
     }
 
+    static final String ASIDE = ".runners-aside";
+    private static final Pattern VIDEO = Pattern.compile("(?i).+\\.(mp4|m4v|webm|mov|avi|wmv|ogv|mpe?g)");
+
+    private static File streaming(File exe) {
+        String n = exe.getName();
+        return new File(exe.getParentFile(), n.substring(0, Math.max(0, n.length() - 4)) + "_Data/StreamingAssets");
+    }
+
+    /** How many loose videos the game has, counting the ones that were set aside. */
+    static int videos(File exe) { return videos(streaming(exe), 0, null); }
+
+    /**
+     * Sets the game's loose videos aside, or puts them back. Nothing is deleted. The new name itself says that a file was set
+     * aside, so they can be put back whatever happens in between. Returns how many are still aside.
+     */
+    static int setVideos(File exe, boolean aside) { videos(streaming(exe), 0, aside); return aside ? videos(exe) : left(streaming(exe), 0); }
+
+    private static int videos(File dir, int depth, Boolean aside) {
+        File[] in = depth > 6 ? null : dir.listFiles();
+        int n = 0;
+        if (in != null) for (File f : in) {
+            if (f.isDirectory()) { n += videos(f, depth + 1, aside); continue; }
+            String name = f.getName();
+            boolean is = name.endsWith(ASIDE);
+            String real = is ? name.substring(0, name.length() - ASIDE.length()) : name;
+            if (!VIDEO.matcher(real).matches()) continue;
+            n++;
+            if (aside == null || aside == is) continue;
+            File to = new File(dir, aside ? name + ASIDE : real);
+            if (!to.exists()) f.renameTo(to); // never over a file that is already there
+        }
+        return n;
+    }
+
+    private static int left(File dir, int depth) {
+        File[] in = depth > 6 ? null : dir.listFiles();
+        int n = 0;
+        if (in != null) for (File f : in) n += f.isDirectory() ? left(f, depth + 1) : f.getName().endsWith(ASIDE) && !new File(dir, f.getName().substring(0, f.getName().length() - ASIDE.length())).exists() ? 1 : 0;
+        return n;
+    }
+
     static String read(File f) throws IOException {
         java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
         InputStream in = new FileInputStream(f);
@@ -273,7 +317,7 @@ public final class Core {
         if (!s.driver.isEmpty()) {
             b.append("graphicsDriver=").append(basic ? "freedreno" : "wrapper").append('\n');
             b.append("graphicsDriverConfig=vulkanVersion=1.3;version=").append(cleanDriver(s.driver))
-             .append(";blacklistedExtensions=;maxDeviceMemory=0;presentMode=mailbox;syncFrame=0;disablePresentWait=0")
+             .append(";blacklistedExtensions=;maxDeviceMemory=0;presentMode=").append(s.steady ? "fifo" : "mailbox").append(";syncFrame=0;disablePresentWait=0")
              .append(";resourceType=auto;bcnEmulation=auto;bcnEmulationType=compute;bcnEmulationCache=0;gpuName=Device\n");
         }
         b.append("dxwrapper=").append(basic ? "wined3d" : "dxvk+vkd3d").append('\n');
@@ -285,7 +329,9 @@ public final class Core {
         // Extreme only exists for FEXCore; Box64 containers get their own fastest preset.
         b.append("box64Preset=").append(s.preset.equals("EXTREME") ? "PERFORMANCE" : s.preset).append('\n');
         b.append("fexcorePreset=").append(s.preset).append('\n');
-        b.append("envVars=TU_DEBUG=").append(s.fastMemory ? "noconform" : "noconform,sysmem").append('\n');
+        b.append("envVars=TU_DEBUG=").append(s.fastMemory ? "noconform" : "noconform,sysmem")
+         .append(s.sound ? "" : " WINEDLLOVERRIDES=mmdevapi=d").append('\n'); // without this library the game finds no speakers and carries on
+        if (s.otherDecoder) b.append("builtinDecoder=ffmpeg\n");
         if (s.bigCores && !bigCoreList.isEmpty()) {
             b.append("cpuList=").append(bigCoreList).append('\n');
             b.append("syncCpuTopology=1\n");

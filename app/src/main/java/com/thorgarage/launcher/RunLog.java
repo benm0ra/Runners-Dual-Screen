@@ -34,6 +34,7 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
     private final boolean trying, ask;
     private volatile long pausedAt, paused;
     private AlertDialog dialog;
+    private long askAgain;
     private static com.winlator.cmod.core.Callback<String> loading;
 
     private RunLog(Activity game) {
@@ -44,6 +45,7 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
         trying = i.getStringExtra("runTry") != null;
         ask = i.getBooleanExtra("runAsk", false);
         watch = new LaunchWatch(exe, trying);
+        watch.judge = trying && i.getBooleanExtra("runJudge", false);
     }
 
     static File dir() { return new File(Environment.getExternalStorageDirectory(), "RunnersDualScreen/logs"); }
@@ -67,19 +69,19 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
     }
 
     private void follow() {
-        while (current == this && !over) {
+        while (current == this && !over && !watch.state().equals(LaunchWatch.WORKS)) {
             try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
             if (pausedAt > 0) continue; // the clock and the game both stand still
             scan();
             if (pausedAt > 0) continue;
             String was = watch.state(), now = watch.check(time());
+            if (watch.ready(time()) && time() > askAgain) { askAgain = time() + 120_000; UI.post(new Runnable() { public void run() { judge(); } }); }
             if (now.equals(was)) {
-                if (dialog != null && watch.real()) UI.post(new Runnable() { public void run() { hideDialog(); } });
+                if (dialog != null && was.equals(LaunchWatch.FAILED) && watch.real()) UI.post(new Runnable() { public void run() { hideDialog(); } });
                 continue;
             }
             if (now.equals(LaunchWatch.FAILED)) processes();
             decided();
-            if (now.equals(LaunchWatch.WORKS)) return;
         }
     }
 
@@ -113,6 +115,32 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
         dialog = b.show();
         android.view.View main = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         if (main != null) main.requestFocus(); // so A picks it on a controller
+    }
+
+    /** Asks on the game screen. Without an answer the question goes away after half a minute, the game stays open, and it comes back later. */
+    private void judge() {
+        if (current != this || over || !watch.ready(time()) || game.isFinishing() || game.isDestroyed() || dialog != null) return;
+        final AlertDialog d = new AlertDialog.Builder(game).setTitle("Is it working?")
+            .setMessage("If the picture is stuck or black, the app tries the next settings. You can also answer on the other screen.")
+            .setPositiveButton("Yes, keep these settings", (x, w) -> answer(true))
+            .setNegativeButton("No, try the next", (x, w) -> answer(false))
+            .setNeutralButton("Give it longer", null)
+            .setOnDismissListener(x -> dialog = null).create();
+        dialog = d;
+        d.show();
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).requestFocus(); // a stray press changes nothing
+        UI.postDelayed(new Runnable() { public void run() { try { d.dismiss(); } catch (Exception ignored) {} } }, 30_000);
+    }
+
+    /** From either screen. */
+    static void answer(final boolean yes) {
+        UI.post(new Runnable() { public void run() {
+            RunLog log = current;
+            if (log == null || log.over || !log.watch.state().equals(LaunchWatch.RUNNING)) return;
+            if (log.dialog != null) log.dialog.dismiss();
+            log.watch.answer(log.time(), yes);
+            new Thread(new Runnable() { public void run() { log.decided(); } }).start();
+        } });
     }
 
     private void keepWaiting() { dialog = null; watch.again(time()); store(false); }
