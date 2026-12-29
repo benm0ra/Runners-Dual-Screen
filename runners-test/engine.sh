@@ -82,11 +82,11 @@ $SND"
 audio alsa; export WAIT=${WAIT:-70}
 echo "############ $CASE"
 play "$CASE" "$OV
-${EXTRA:-}" "${ARGS:-}" > /dev/null 2>&1 &
+${EXTRA:-}" "${ARGS:-}" > /dev/null 2>&1 & PLAY=$!
 sleep 100; X="docker exec -u 0 thor /system/bin/sh -c"
 echo "--- busy after 100 s"; top -b -n1 -H | head -22 | tail -16 | cut -c1-110
 G=$(pgrep -f 'alpha.DaggerfallUnity.exe' | tail -1); echo "game process $G"; for i in /proc/$G/task/*; do echo "$(cat $i/comm) $(cut -d')' -f2 $i/stat | cut -d' ' -f2,12) $(cat $i/wchan)"; done 2>/dev/null | sort | uniq -c | sort -rn | head -30
-wait; echo "=== $CASE: $(identify -format %k $W/$CASE.png) colours"
+wait $PLAY; echo "=== $CASE: $(identify -format %k $W/$CASE.png) colours"
 tesseract $W/$CASE.png - 2>/dev/null | grep -v '^\s*$' | head -5
 P=$(find /srv/com.winlator.cmod /srv/storage -iname 'Player*.log' | head -1); echo "--- game log $P $(stat -c %s "$P")"; tail -40 "$P" | cut -c1-200
 echo "--- engine"; grep -avE "loaddll|^\s+[0-9a-f]{8} +-?[0-9]|winediag|wgl|_r_debug|CPU config" $O | awk '!s[$0]++' | cut -c1-190 | tail -70
