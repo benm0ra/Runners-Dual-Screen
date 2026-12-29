@@ -39,12 +39,12 @@ EXEPATH=$(find $S/RunnersDualScreen/games/alpha -name "*.exe" ! -name "UnityCras
 I=/data/data/com.winlator.cmod/files/imagefs; TX=/data/data/com.termux/files/usr
 play() { # name, extra environment, extra options
   docker rm -f thor >/dev/null 2>&1
-  docker run -d --name thor --privileged --network host --ipc host --entrypoint /system/bin/sh -u 0 -v /srv/com.winlator.cmod:/data/data/com.winlator.cmod -v $S:/storage/emulated/0 -v /tmp/.X11-unix/X7:$I/usr/tmp/.X11-unix/X0 thorvk -c 'sleep 100000' >/dev/null
+  docker run -d --name thor --privileged --network host --ipc host --entrypoint /system/bin/sh -u 0 -v /srv/com.winlator.cmod:/data/data/com.winlator.cmod -v $S:/storage/emulated/0 -v /tmp/.X11-unix/X7:$I/usr/tmp/.X11-unix/X0 -v /tmp/.X11-unix/X7:$TX/tmp/.X11-unix/X0 thorvk -c 'sleep 100000' >/dev/null
   cat > /srv/com.winlator.cmod/go.sh <<G
 #!/system/bin/sh
 cd $I
 export HOME=$I/home/xuser USER=xuser TMPDIR=$I/usr/tmp WINEPREFIX=$I/home/xuser/.wine PREFIX=$I/usr DISPLAY=:0
-export LD_LIBRARY_PATH=$TX/lib:$I/usr/lib:/system/lib64 XDG_DATA_DIRS=$I/usr/share XDG_CONFIG_DIRS=$I/usr/etc/xdg FONTCONFIG_PATH=$I/usr/etc/fonts
+export LD_LIBRARY_PATH=${LIBS} XDG_DATA_DIRS=$I/usr/share XDG_CONFIG_DIRS=$I/usr/etc/xdg FONTCONFIG_PATH=$I/usr/etc/fonts
 export PATH=$I/opt/proton-11.0-7-arm64ec/bin:$I/usr/bin:/system/bin WINE_NO_DUPLICATE_EXPLORER=1 WINE_DISABLE_FULLSCREEN_HACK=1 HODLL=libwow64fex.dll WINE_X11FORCEGLX=1
 export WINEDEBUG=-all,err+all,+loaddll DXVK_LOG_LEVEL=info DXVK_LOG_PATH=none DXVK_FRAME_RATE=30 WINE_OFFSCREEN_CHECK_MS=100 WINE_FAST_YIELD=1 WINEESYNC=1 VKD3D_FEATURE_LEVEL=12_1
 export WINE_CPU_TOPOLOGY=3:1,2,3 FEX_TSOENABLED=1 FEX_VECTORTSOENABLED=0 FEX_MEMCPYSETTSOENABLED=0 FEX_HALFBARRIERTSOENABLED=1 FEX_X87REDUCEDPRECISION=1 FEX_MULTIBLOCK=1 MESA_VK_WSI_PRESENT_MODE=mailbox
@@ -70,7 +70,12 @@ O=/srv/com.winlator.cmod/out.txt
 export LINES_OUT=0
 one() { play "$1" "$OV
 $2" "$3"; echo "--- why"; grep -avE "loaddll|^\s+[0-9a-f]{8} +-?[0-9]" $O | grep -aE "Unhandled|Backtrace|^=>|^  [0-9]+ |err:|info:  (Game|DXVK|Found)|llvmpipe|exit|warn:" | awk '!s[$0]++' | cut -c1-170 | head -${N:-24}; }
-export WAIT=75; N=45 one balanced '' ''
+mkdir -p /srv/com.winlator.cmod/newlib; docker cp setup:$TX/lib/libc++_shared.so /srv/com.winlator.cmod/newlib/
+export WAIT=40 N=40; LIBS=/data/data/com.winlator.cmod/newlib:$I/usr/lib:/system/lib64:$TX/lib; one balanced '' ''; c=$(identify -format %k $W/balanced.png)
+echo "--- driver alone"; docker run --rm -e DISPLAY=127.0.0.1:7 --network host -v /srv/com.winlator.cmod:/data/data/com.winlator.cmod --entrypoint /system/bin/sh thorvk -c "VK_LOADER_DEBUG=error,warn VK_ICD_FILENAMES=$TX/share/vulkan/icd.d/lvp_icd.aarch64.json LD_LIBRARY_PATH=$LIBS $TX/bin/vulkaninfo --summary 2>&1 | grep -iE 'error|warn|cannot|deviceName|driverInfo' | head -12"
+if [ "$c" -le 40 ]; then LIBS=$TX/lib:$I/usr/lib:/system/lib64; one balanced-newlibs '' ''; c=$(identify -format %k $W/balanced-newlibs.png); fi
+[ "$c" -le 40 ] && exit 0
+N=16
 export WAIT=45
 one no-topology 'unset WINE_CPU_TOPOLOGY' ''
 one no-fakeinput "export LD_PRELOAD=$I/usr/lib/libshim.so:$I/usr/lib/libandroid-sysvshm.so" ''
