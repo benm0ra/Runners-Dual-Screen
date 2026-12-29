@@ -128,3 +128,6 @@ body.lcdon:after{opacity:.35}body.lcdon:before{opacity:.25;animation:none}
  #app:not(.dash):after{content:"";position:fixed;left:0;right:0;bottom:0;height:76px;background:var(--black);z-index:3}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
+
+/* Auto Tune results and save slots */
+.tests{list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--line)}.tests li{display:flex;justify-content:space-between;gap:12px;padding:7px 5px 7px 0;border-bottom:1px solid var(--line);font-size:15px}.tests b{font-weight:600}.tests span{color:var(--dim);text-align:right;flex:none}.tests .out b{color:var(--dim);text-decoration:line-through}

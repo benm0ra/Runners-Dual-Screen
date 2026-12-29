@@ -359,7 +359,26 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
 
     // ---- what the page can call (runs on a background thread) --------------------
 
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (!SaveBridge.result(this, request, result, data)) super.onActivityResult(request, result, data);
+    }
+
     final class Bridge {
+        // ---- saves
+        @JavascriptInterface public String saves(String kind) { return SaveBridge.status(Screen.this, kind); }
+        @JavascriptInterface public void saveAction(final String kind, final String action, final int slot, final String label) {
+            UI.post(new Runnable() { public void run() { SaveBridge.action(Screen.this, kind, action, slot, label); } });
+        }
+
+        // ---- Auto Tune
+        /** The test that's running, or the last one that finished. */
+        @JavascriptInterface public String sample() {
+            String now = FrameMeter.status();
+            return now.isEmpty() ? prefs().getString("sample", "{}") : now;
+        }
+        @JavascriptInterface public void sampleStart() { FrameMeter.start(); }
+        @JavascriptInterface public void quitGame() { RunLog.quit(); }
+
         @JavascriptInterface public String getData() { return prefs().getString("data", "{}"); }
         /** Saves, and tells the other screen so both always show the same thing. */
         @JavascriptInterface public void setData(String json) {
@@ -513,6 +532,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
         /** Returns "" when started, "dash" when this screen should become the dashboard, or an error to show. */
         @JavascriptInterface public String launch(String kind, String json, boolean wantDash, boolean swap) {
             try {
+                if (SaveBridge.working) return "Your saves are still being copied. Try again in a moment.";
                 File exe = known(kind) ? exeOf(kind) : null;
                 if (exe == null || !exe.isFile()) return "The game files are missing. Import the build again.";
                 int container = Engine.container(Screen.this);
@@ -529,15 +549,16 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 try { out.write(shortcut(kind, s, container).getBytes("UTF-8")); } finally { out.close(); }
 
                 Intent game = new Intent(Screen.this, com.winlator.cmod.XServerDisplayActivity.class)
-                    .putExtra("container_id", container).putExtra("shortcut_path", f.getPath()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    .putExtra("runnersEdition", kind).putExtra("container_id", container).putExtra("shortcut_path", f.getPath()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 CarFeed.start();
                 int second = otherThan(Display.DEFAULT_DISPLAY);
                 gameDisplay = swap && second >= 0 ? second : Display.DEFAULT_DISPLAY;
                 openKind = kind;
                 playing = true;
-                if (second < 0) { startActivity(game); return ""; }
+                if (second < 0) { test(json, false); startActivity(game); return ""; }
                 int target = gameDisplay;
                 boolean covered = here() == target;
+                test(json, wantDash);
                 if (wantDash && covered && dash == null) openPhone(otherThan(target));
                 final Screen beside = covered ? dash : Screen.this;
                 if (beside != null) runOnUiThread(new Runnable() { public void run() { beside.keysPassBy(true); } });
@@ -545,9 +566,19 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 return wantDash && !covered ? "dash" : "";
             } catch (Exception e) {
                 playing = false;
+                FrameMeter.arm("", false, null);
                 runOnUiThread(new Runnable() { public void run() { keysPassBy(false); if (dash != null) dash.keysPassBy(false); } });
                 return readable(e);
             }
+        }
+
+        /** Gets ready to measure if this launch is an Auto Tune test. */
+        private void test(String json, boolean phone) throws JSONException {
+            final SharedPreferences p = prefs();
+            p.edit().remove("sample").apply();
+            FrameMeter.arm(new JSONObject(json).optString("sampleId"), phone, new FrameMeter.Done() {
+                public void save(String result) { p.edit().putString("sample", result).commit(); } // quitting the game ends this process
+            });
         }
 
         @JavascriptInterface public String report(String kind, String json) {

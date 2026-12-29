@@ -695,8 +695,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_ab_gear_0011)
-                .setContentTitle("Winlator")
-                .setContentText("Winlator is running, do not kill or swipe this notification")
+                .setContentTitle("Runners Dual Screen")
+                .setContentText("Game running. Swiping this away can close it")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(false)
@@ -996,6 +996,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     break;
                 }
             }
+            com.thorgarage.launcher.SaveBridge.onGameExit(this, container, getIntent().getStringExtra("runnersEdition"));
             if (shortcut != null && GameSaveManager.shouldAutoBackup(this, shortcut)) {
                 GameSaveManager.BackupResult saveResult = GameSaveManager.backup(shortcut, true);
                 if (saveResult.ok) {

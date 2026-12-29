@@ -50,7 +50,7 @@ public class NotificationService extends Service {
             return START_NOT_STICKY;
         }
 
-        Intent launchIntent = new Intent(this, MainActivity.class)
+        Intent launchIntent = new Intent(this, com.thorgarage.launcher.MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent contentIntent = PendingIntent.getActivity(
                 this, 0, launchIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -59,8 +59,8 @@ public class NotificationService extends Service {
 
         Notification notification = new NotificationCompat.Builder(this, MainActivity.NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.winlator_mark)
-                .setContentTitle("Winlator")
-                .setContentText("Winlator is running")
+                .setContentTitle("Runners Dual Screen")
+                .setContentText("Game running")
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setContentIntent(contentIntent)
                 .addAction(R.drawable.icon_exit, "Exit", exitPendingIntent)

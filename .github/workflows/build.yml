@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main]
+    branches: [main, next]
 permissions:
   contents: read
 concurrency:
@@ -29,6 +29,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pw" shots && npm --prefix "$RUNNER_TEMP/pw" i playwright@1.63.0
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
           PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node runners-test/shots.js shots
+          node runners-test/autotune.js
       - name: Import, itch.io and news tests
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libandroid-json-java # Maven rate-limits GitHub's runners
@@ -37,6 +38,9 @@ jobs:
           javac -d "$RUNNER_TEMP/c" -cp "$JSON" $D/Core.java $D/Itch.java $D/News.java runners-test/T.java runners-test/ItchTest.java
           java -cp "$RUNNER_TEMP/c:$JSON" T
           java -cp "$RUNNER_TEMP/c:$JSON" com.thorgarage.launcher.ItchTest
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/c" $D/FrameMeter.java $D/SaveVault.java runners-test/MeterTest.java runners-test/SaveVaultTest.java
+          java -cp "$RUNNER_TEMP/c" com.thorgarage.launcher.MeterTest
+          LC_ALL=C.UTF-8 java -cp "$RUNNER_TEMP/c" com.thorgarage.launcher.SaveVaultTest
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: interface-screenshots, path: shots }

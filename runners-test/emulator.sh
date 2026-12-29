@@ -30,6 +30,10 @@ say "launching the stand-in game"
 adb shell am force-stop $P
 adb shell mkdir -p $GAME/Night-Runners_Data
 adb push fake-game.exe $GAME/Night-Runners.exe
+# pretend progress, under a name only the game's app.info knows, to check the backup made when the game closes
+adb shell "printf 'Test Maker\nTest Racer\n' > $GAME/Night-Runners_Data/app.info"
+H=$(adb shell "ls -d $DATA/files/imagefs/home/xuser-*" | tr -d '\r' | head -1)
+adb shell "mkdir -p '$H/.wine/drive_c/users/xuser/AppData/LocalLow/Test Maker/Test Racer' && echo progress > '$H/.wine/drive_c/users/xuser/AppData/LocalLow/Test Maker/Test Racer/SaveFile.es3' && chown -R \$(stat -c %u:%g $DATA/files) '$H/.wine/drive_c/users/xuser/AppData' && restorecon -R '$H/.wine/drive_c/users/xuser/AppData'"
 X=$DATA/shared_prefs/garage.xml
 adb shell "sed 's#</map>#<string name=\"alpha.exePath\">/storage/emulated/0/RunnersDualScreen/games/alpha/Night-Runners.exe</string></map>#' $X > /data/local/tmp/g.xml && cat /data/local/tmp/g.xml > $X && ls -l $X"
 adb logcat -c
@@ -60,5 +64,6 @@ grep "Runners \|cmd: \|Process started" $O/log.txt | cut -c1-400
 adb shell cat /sdcard/RunnersDualScreen/logs/last-run.txt | head -20 | cut -c1-200 | tee $O/run-log.txt; grep -q "Graphics driver" $O/run-log.txt && say "the run log was written" || { echo "::error::No run log."; BAD=1; }
 grep -q "ProcessHelper: Process started" $O/log.txt && say "the engine got as far as starting Windows" || { echo "::error::The engine never started Windows."; BAD=1; }
 adb shell dumpsys activity processes | grep -i "anr" | head -5; grep -i "ANR in $P" $O/log.txt && BAD=1
+adb shell "ls $DATA/no_backup/saves/alpha" | grep -q "save.zip" && say "progress was backed up when the game closed" || { echo "::error::No save backup."; adb shell "grep saveNote $X"; BAD=1; }
 sleep 10; expect "back in the launcher after the game" "MainActivity DashActivity"
 [ -z "$BAD" ]

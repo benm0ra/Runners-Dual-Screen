@@ -417,10 +417,12 @@ public class WinlatorHUD extends View {
 
     public void onFrame() {
         if (!rendererActive && !userEnabled) return;
+        com.thorgarage.launcher.FrameMeter.tick(1, snapGpu);
         frameAccum.incrementAndGet();
     }
 
     public void onNativeFrames(long count) {
+        com.thorgarage.launcher.FrameMeter.tick(count, snapGpu);
         if (userEnabled && count > 0) frameAccum.addAndGet((int) Math.min(count, Integer.MAX_VALUE));
     }
 

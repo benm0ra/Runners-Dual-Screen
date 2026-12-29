@@ -19,6 +19,7 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
     private static final long LIMIT = 700_000;
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static RunLog current;
+    private static Runnable quit;
 
     private final long began = System.currentTimeMillis();
     private FileWriter out;
@@ -33,6 +34,7 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
     public static RunLog start(final Activity game, final Runnable quit) {
         final RunLog log = new RunLog();
         current = log;
+        RunLog.quit = quit;
         try {
             dir().mkdirs();
             rest().delete();
@@ -49,6 +51,9 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
         } }, 90_000);
         return log;
     }
+
+    /** Closes the running game the same way as its own Exit button. */
+    static void quit() { if (quit != null) UI.post(quit); }
 
     private long seconds() { return (System.currentTimeMillis() - began) / 1000; }
 

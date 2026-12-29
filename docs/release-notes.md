@@ -7,6 +7,10 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 2. If Winlator Ludashi is installed, uninstall it first, because both use the same app ID. That deletes its games and settings, so back up what you need.
 3. Install the APK, open it and follow the three steps. The first launch takes a few minutes to set up.
 
+### New in 1.6
+- **Auto Tune** (Speed): drive a few short tests and the app finds the best settings. Each test changes one thing, measures a minute of driving, and keeps only what helps. Start and results are on the phone screen.
+- **Save slots** (Setup, Saves): ten named copies of your progress for each build, a backup after every run, and export to a file.
+
 ### New in 1.5
 - Every launch now keeps a log. If the game gets stuck on "Starting up", the app says so after 90 seconds, and Setup, Help, Copy report explains what happened.
 
