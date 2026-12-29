@@ -6,7 +6,7 @@ const KINDS = ["alpha", "prologue"], TITLE = { alpha: "Private Alpha", prologue:
 const isDash = location.hash === "#dash";
 let N = JSON.parse(Native.state());          // what the phone side knows
 let D = load();                               // what we remember
-let tab = "profiles", dashHere = false, part = "", allowing = false, expOpen = false, demo = 0, live = null, liveAt = 0, page = "", hudOff = false, closeSheet = null, importing = null;
+let tab = "profiles", dashHere = false, part = "", expOpen = false, demo = 0, live = null, liveAt = 0, page = "", hudOff = false, closeSheet = null, importing = null;
 
 function load() {
   let d = {};
@@ -189,8 +189,8 @@ function updateCard() {
 }
 function updateInstall() {
   const r = Native.updateInstall();
-  allowing = r === "allow"; // Android's settings page is open now. Carry on when the person comes back.
-  if (r && !allowing) tell("Couldn't install the update", r);
+  // "allow" means Android's settings page is open now, "later" that the launcher isn't in front. Both carry on when the person comes back.
+  if (r && r !== "allow" && r !== "later") tell("Couldn't install the update", r);
 }
 
 function itchLine() {
@@ -853,7 +853,7 @@ window.onNative = (type, data) => {
   if (type === "resume") {
     D = load(); N = JSON.parse(Native.state());
     if (!N.busy && $("#pw", layer)) shut();
-    if (allowing) { allowing = false; if (Native.canInstall()) { render(); return updateInstall(); } }
+    if (!isDash && Native.updateWaiting()) { render(); return updateInstall(); }
     if (!isDash && !dashHere) endRun();
     if (!isDash && D.dash && N.displays > 1) Native.companion(true, false); // it closes when you leave for another app
     render();
@@ -871,7 +871,8 @@ if (!isDash && D.version !== N.update.current) { if (D.version) toast("Updated t
 if (!isDash && !N.update.version) Native.updateTidy();
 if (!isDash && Date.now() - N.newsAt > 3600e3) Native.newsFetch();
 setInterval(() => { const c = $(".clock"); if (c && c.textContent !== clock()) c.textContent = clock(); }, 5000);
-if (!isDash && D.dash && N.displays > 1) Native.companion(true, false);
+if (!isDash && Native.updateWaiting()) setTimeout(updateInstall, 2500); // Android closed the app when installs were allowed. Let it finish starting first
+else if (!isDash && D.dash && N.displays > 1) Native.companion(true, false);
 if (!isDash && !N.engine.ready) N.engine.progress < 0 ? beginSetup() : engineSheet();
 /* Quitting a game restarts the app, so a run that was still going is over by the time this loads. */
 if (!isDash && !N.playing && !finding()) tidyVideos();

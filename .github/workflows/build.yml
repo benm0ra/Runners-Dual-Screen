@@ -131,12 +131,35 @@ jobs:
           api-level: 30 # this image can translate ARM apps; the Android 13 one can't
           target: google_apis
           arch: x86_64
+          profile: pixel # big enough to be set to the Thor's 1920x1080
           ram-size: 4096M
           disk-size: 14G
           script: bash runners-test/emulator.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: emulator-results, path: emulator-out }
+
+  updater-android13:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: '${{ needs.apk.outputs.name }}' }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Update the app on the Thor's Android version
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel # big enough to be set to the Thor's 1920x1080
+          ram-size: 4096M
+          disk-size: 12G
+          script: bash runners-test/emulator13.sh
 
   release:
     needs: [apk, emulator]

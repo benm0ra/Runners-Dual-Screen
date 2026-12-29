@@ -52,6 +52,8 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
     static volatile boolean playing;
     /** The person closed the phone screen, so don't reopen it until they turn it on in Setup or open the app again. */
     static volatile boolean phoneClosed;
+    /** From opening Android's installer until the launcher is back in front. */
+    static volatile boolean installing;
     static final Handler UI = new Handler(Looper.getMainLooper());
 
     private WebView web;
@@ -349,15 +351,27 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
     /**
      * Android gives the controller and keys to whichever screen opened something last. Opening an activity that is already
      * there changes nothing on it, but gives its screen the controls. While a game runs that's the game, otherwise the launcher.
+     * Not while something else is open over the launcher, because that would close it.
      */
     void giveControlsBack(long wait) {
         UI.postDelayed(new Runnable() { public void run() {
             if (dash != null && dash.editing) return;
             try {
                 if (playing && gameTask() != null) startActivity(new Intent(Screen.this, com.winlator.cmod.XServerDisplayActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), on(gameDisplay));
-                else if (!playing && live != null && live.shown) startActivity(new Intent(Screen.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), on(live.here()));
+                else if (!playing && live != null && live.shown && !covered()) startActivity(new Intent(Screen.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), on(live.here()));
             } catch (Exception e) { android.util.Log.w("Runners", "Couldn't hand the controls back", e); }
         } }, wait);
+    }
+    /** Something opened from the launcher is on top of it: Android's settings or installer, a file picker, a web page. */
+    private boolean covered() {
+        if (installing) return true;
+        for (android.app.ActivityManager.AppTask t : ((android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE)).getAppTasks()) {
+            try {
+                android.content.ComponentName base = t.getTaskInfo().baseActivity, top = t.getTaskInfo().topActivity;
+                if (base != null && top != null && base.getClassName().equals(MainActivity.class.getName()) && !top.equals(base)) return true;
+            } catch (Exception ignored) {} // the task closed while we looked
+        }
+        return false;
     }
     static volatile int gameDisplay;
     /** Which build the open game screen belongs to, or null if this process hasn't started one. */
@@ -812,17 +826,19 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 String error = null;
                 boolean stopped = false;
                 try {
-                    File dir = updateDir(), apk = Updates.file(dir, u);
+                    // Only a file that passed every check gets the final name, so being cut off never leaves one that looks ready.
+                    File dir = updateDir(), apk = Updates.file(dir, u), fresh = new File(dir, apk.getName().replace(".apk", ".unchecked.apk"));
                     if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Couldn't create the download folder.");
-                    clearDownloads(dir, "runners-", apk.getName()); // leftovers of other versions
+                    clearDownloads(dir, "runners-", fresh.getName()); // leftovers of other versions
                     long size = u.optLong("size"), got = 0, free = dir.getUsableSpace();
                     File[] have = dir.listFiles();
                     if (have != null) for (File f : have) got = Math.max(got, f.length());
                     long need = Math.max(0, size - got) + size + 300L * 1024 * 1024; // the file, plus the copy Android makes to install it
                     if (free < need) throw new IOException(String.format(Locale.US, "The update needs %.1f GB free and you have %.1f GB.", need / 1e9, free / 1e9));
-                    Updates.download(u, apk, progress("Downloading the update"), progress("Checking the update"));
-                    error = wrongApp(apk);
-                    if (error != null) apk.delete();
+                    Updates.download(u, fresh, progress("Downloading the update"), progress("Checking the update"));
+                    error = wrongApp(fresh);
+                    if (error != null) fresh.delete();
+                    else if (!fresh.renameTo(apk)) error = "Couldn't save the download. Try again.";
                 } catch (Core.Cancelled e) { stopped = true; }
                 catch (IOException e) { error = network(e); }
                 catch (Exception e) { error = readable(e); }
@@ -834,19 +850,40 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
 
         @JavascriptInterface public boolean canInstall() { return getPackageManager().canRequestPackageInstalls(); }
 
-        /** Hands the checked file to Android's own installer. Returns "allow" when Android first needs permission for that. */
+        /**
+         * Hands the checked file to Android's own installer. Returns "allow" when Android first needs permission for that,
+         * and "later" when the launcher isn't in front, because Android ignores anything opened from the background.
+         */
         @JavascriptInterface public String updateInstall() {
             JSONObject u = latest();
             if (u == null || playing || !updateReady(u)) return "The update isn't ready. Download it again.";
             try {
+                MainActivity front = live;
+                if (front == null || !front.visible) { waitToInstall(true); return "later"; }
                 if (!canInstall()) {
+                    waitToInstall(true);
                     startActivity(new Intent("android.settings.MANAGE_UNKNOWN_APP_SOURCES", Uri.parse("package:" + getPackageName())));
                     return "allow";
                 }
                 Uri file = androidx.core.content.FileProvider.getUriForFile(Screen.this, getPackageName() + ".tileprovider", Updates.file(updateDir(), u));
-                startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(file, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                installing = true;
+                // In a task of its own, so it's still there to say how it went after Android closes this app to replace it.
+                startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(file, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK), on(front.here()));
                 return "";
-            } catch (Exception e) { return "Android couldn't open its installer. " + readable(e); }
+            } catch (Exception e) { installing = false; waitToInstall(false); return "Android couldn't open its installer. " + readable(e); }
+        }
+
+        /** Kept on disk, because some Android versions close the app when that permission changes. */
+        private void waitToInstall(boolean on) { prefs().edit().putLong("update.waiting", on ? System.currentTimeMillis() : 0).commit(); }
+
+        /** True once, when the launcher is back and nothing stands in the way of an install that had to wait. */
+        @JavascriptInterface public boolean updateWaiting() {
+            long since = prefs().getLong("update.waiting", 0);
+            if (since == 0) return false;
+            waitToInstall(false);
+            JSONObject u = latest();
+            return System.currentTimeMillis() - since < 30 * 60000L && !playing && u != null && updateReady(u) && canInstall();
         }
 
         /** Once the new version runs, its download is only taking up space. */

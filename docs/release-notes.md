@@ -10,6 +10,8 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 ### New in 1.7
 - **Updates inside the app.** It checks this page for new versions, then downloads, checks and installs them. Your games, tunes and saves stay. Look in Setup.
 
+- **Find settings that work.** If the game doesn't start, the app can try up to eight sets of drivers and settings by itself, and keeps the first one that runs. Your own settings are kept, and Copy report lists every try. You can also start it from Setup, Help.
+
 ### New in 1.6
 - **Auto Tune** (Speed): drive a few short tests and the app finds the best settings. Each test changes one thing, measures a minute of driving, and keeps only what helps. Start and results are on the phone screen.
 - **Save slots** (Setup, Saves): ten named copies of your progress for each build, a backup after every run, and export to a file.
