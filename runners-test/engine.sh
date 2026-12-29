@@ -1,0 +1,52 @@
+#!/bin/bash
+# Runs the engine from the APK (Wine, FEX) on an ARM machine inside an Android userland, to test launching without a phone.
+set -u
+W=$PWD; mkdir -p apk && (cd apk && unzip -q ../Runners-Dual-Screen.apk 'assets/*' 'lib/arm64-v8a/libfakeinput.so')
+A=$W/apk/assets; ls $A | head -80
+Xvfb :7 -screen 0 1280x720x24 -ac >/dev/null 2>&1 & sleep 2
+un() { zstd -dc --long=31 "$1" | tar -x -C "$2" --no-same-owner; }
+build() { # app id
+  R=/srv/$1/files/imagefs; mkdir -p $R; un $A/imagefs.tar.zst $R
+  P=$R/opt/proton-11.0-7-arm64ec; mkdir -p $P; un $A/proton-11.0-7-arm64ec.tar.zst $P
+  mkdir -p $R/home/xuser-1; tar -xJf $P/prefixPack.txz -C $R/home/xuser-1; rm -rf $R/home/xuser; ln -s ./xuser-1 $R/home/xuser
+  D=$R/home/xuser-1/.wine/drive_c/windows; mkdir -p $D/system32 $D/syswow64
+  cp -n $P/lib/wine/aarch64-windows/* $D/system32/ 2>/dev/null; cp -n $P/lib/wine/i386-windows/* $D/syswow64/ 2>/dev/null
+  for t in container_pattern_common fexcore/fexcore-2611 graphics_driver/wrapper graphics_driver/extra_libs; do
+    zstd -dc --long=31 $A/$t.tzst | tar -x -C $R --no-same-owner --keep-directory-symlink; done
+  mkdir -p $R/home/xuser-1/.wine/dosdevices $R/usr/tmp/.X11-unix $R/dev/input; touch $R/dev/input/event0
+  cd $R/home/xuser-1/.wine/dosdevices; rm -f ?:; ln -s ../drive_c c:; ln -s /data/data/$1/files/imagefs z:; ln -s /storage/emulated/0 f:; ln -s /storage/emulated/0/Download d:; cd $W
+  chmod -R a+rwX $R; chmod -R a+rx $P/bin $R/usr/lib $R/usr/bin
+}
+run() { # name, app id, path to pass to /dir
+  local id=$2 S=/srv/storage; R=/srv/$id/files/imagefs
+  rm -rf $S; mkdir -p $S/RunnersDualScreen/games/alpha/Night-Runners_Data $S/Download; cp fake-game.exe $S/RunnersDualScreen/games/alpha/Night-Runners.exe; chmod -R a+rwX $S
+  I=/data/data/$id/files/imagefs
+  docker rm -f t >/dev/null 2>&1
+  docker run -d --name t --privileged --network host --entrypoint /system/bin/sh -u 0 \
+    -v /srv/$id:/data/data/$id -v $S:/storage/emulated/0 -v /tmp/.X11-unix/X7:$I/usr/tmp/.X11-unix/X0 termux/termux-docker:aarch64 -c 'sleep 100000' >/dev/null
+  cat > /srv/$id/go.sh <<G
+#!/system/bin/sh
+cd $I
+export HOME=$I/home/xuser USER=xuser TMPDIR=$I/usr/tmp WINEPREFIX=$I/home/xuser/.wine PREFIX=$I/usr DISPLAY=:0
+export LD_LIBRARY_PATH=$I/usr/lib:/system/lib64 XDG_DATA_DIRS=$I/usr/share XDG_CONFIG_DIRS=$I/usr/etc/xdg FONTCONFIG_PATH=$I/usr/etc/fonts
+export PATH=$I/opt/proton-11.0-7-arm64ec/bin:$I/usr/bin:/system/bin WINE_NO_DUPLICATE_EXPLORER=1 WINE_DISABLE_FULLSCREEN_HACK=1 HODLL=libwow64fex.dll WINEESYNC=1 WINE_X11FORCEGLX=1
+export VK_ICD_FILENAMES=$I/usr/share/vulkan/icd.d/wrapper_icd.aarch64.json WINEDEBUG=${DBG:-err+all,fixme-all,+loaddll,+process}
+exec $I/opt/proton-11.0-7-arm64ec/bin/wine explorer /desktop=shell,1280x720 winhandler.exe /dir "$3" Night-Runners.exe -screen-width 1280
+G
+  chmod 755 /srv/$id/go.sh
+  docker exec -d t /system/bin/sh -c "/system/bin/sh /data/data/$id/go.sh > /data/data/$id/out.txt 2>&1; echo exit \$? >> /data/data/$id/out.txt"
+  local r=FAILED; for i in $(seq 1 45); do sleep 2; [ -f $S/RunnersDualScreen/games/alpha/it-ran.txt ] && { r="ran after $((i*2))s"; break; }; done
+  echo "=== $1: $r"; cat $S/RunnersDualScreen/games/alpha/it-ran.txt 2>/dev/null
+  DISPLAY=:7 xwininfo -root -tree 2>/dev/null | grep '"' | head -5
+  docker exec t /system/bin/sh -c 'ps -A -o ARGS 2>/dev/null || ps' | grep -i "wine\|exe" | grep -v go.sh | cut -c1-160 | head -12
+  grep -v "loaddll" /srv/$id/out.txt | tail -${LINES_OUT:-25} | cut -c1-260
+  cp /srv/$id/out.txt $W/out-$1.txt; docker rm -f t >/dev/null
+}
+build com.winlator.cmod
+run original-id_unix-path com.winlator.cmod /storage/emulated/0/RunnersDualScreen/games/alpha
+run original-id_windows-path com.winlator.cmod 'F:\RunnersDualScreen\games\alpha'
+rm -rf /srv/com.winlator.cmod
+build com.thorgarage.runners
+run new-id_unix-path com.thorgarage.runners /storage/emulated/0/RunnersDualScreen/games/alpha
+run new-id_windows-path com.thorgarage.runners 'F:\RunnersDualScreen\games\alpha'
+grep -h "^===" /dev/null; exit 0
