@@ -17,34 +17,6 @@ build() { # app id
   cd $R/home/xuser-1/.wine/dosdevices; rm -f ?:; ln -s ../drive_c c:; ln -s /data/data/$1/files/imagefs z:; ln -s /storage/emulated/0 f:; ln -s /storage/emulated/0/Download d:; cd $W
   chmod -R a+rwX $R; chmod -R a+rx $P/bin $R/usr/lib $R/usr/bin
 }
-run() { # name, app id, path to pass to /dir
-  local id=$2 S=/srv/storage; R=/srv/$id/files/imagefs
-  rm -rf $S; mkdir -p $S/RunnersDualScreen/games/alpha/Night-Runners_Data $S/Download; mkdir -p "$S/RunnersDualScreen/games/alpha/${SUB:-}"; cp fake-game.exe "$S/RunnersDualScreen/games/alpha/${SUB:-}/${FILE:-Night-Runners.exe}"; chmod -R a+rwX $S
-  I=/data/data/$id/files/imagefs
-  docker rm -f thor >/dev/null 2>&1
-  docker run -d --name thor --privileged --network host --ipc host --entrypoint /system/bin/sh -u 0 \
-    -v /srv/$id:/data/data/$id -v $S:/storage/emulated/0 -v /tmp/.X11-unix/X7:$I/usr/tmp/.X11-unix/X0 termux/termux-docker:aarch64 -c 'sleep 100000' >/dev/null
-  cat > /srv/$id/go.sh <<G
-#!/system/bin/sh
-cd $I
-export HOME=$I/home/xuser USER=xuser TMPDIR=$I/usr/tmp WINEPREFIX=$I/home/xuser/.wine PREFIX=$I/usr DISPLAY=:0
-export LD_LIBRARY_PATH=$I/usr/lib:/system/lib64 XDG_DATA_DIRS=$I/usr/share XDG_CONFIG_DIRS=$I/usr/etc/xdg FONTCONFIG_PATH=$I/usr/etc/fonts
-export PATH=$I/opt/proton-11.0-7-arm64ec/bin:$I/usr/bin:/system/bin WINE_NO_DUPLICATE_EXPLORER=1 WINE_DISABLE_FULLSCREEN_HACK=1 HODLL=libwow64fex.dll WINEESYNC=1 WINE_X11FORCEGLX=1
-${PRE:+export LD_PRELOAD=$PRE}
-export VK_ICD_FILENAMES=$I/usr/share/vulkan/icd.d/wrapper_icd.aarch64.json WINEDEBUG=${DBG:-err+all,fixme-all,+loaddll,+process}
-exec $I/opt/proton-11.0-7-arm64ec/bin/wine explorer /desktop=shell,1280x720 winhandler.exe /dir "$3" '$EXE' -screen-width 1280
-G
-  chmod 755 /srv/$id/go.sh
-  chown -R 1000:1000 /srv; chmod 1777 /srv/$id/files/imagefs/usr/tmp
-  docker exec -d -u 1000 thor /system/bin/sh -c "/system/bin/sh /data/data/$id/go.sh > /data/data/$id/out.txt 2>&1; echo exit \$? >> /data/data/$id/out.txt"
-  local r=FAILED; for i in $(seq 1 30); do sleep 2; [ -n "$(find $S -name it-ran.txt)" ] && { r="ran after $((i*2))s"; break; }; done
-  echo "=== $1: $r"; find $S -name it-ran.txt -exec cat {} +
-  DISPLAY=:7 xwininfo -root -tree 2>/dev/null | grep '"' | head -5
-  docker exec -u 1000 thor /system/bin/sh -c 'ps -A -o ARGS 2>/dev/null || ps' | grep -i "wine\|exe" | grep -v go.sh | cut -c1-160 | head -12
-  grep -v "loaddll" /srv/$id/out.txt | tail -${LINES_OUT:-25} | cut -c1-260
-  DISPLAY=:7 import -window root $W/live-$1.png 2>/dev/null; identify -format '=== picture: %wx%h, %k colours\n' $W/live-$1.png
-  cp /srv/$id/out.txt $W/out-$1.txt; docker rm -f thor >/dev/null
-}
 build com.winlator.cmod
 cp apk/lib/arm64-v8a/libfakeinput.so $R/usr/lib/; chmod a+rx $R/usr/lib/libfakeinput.so
 export LINES_OUT=0
@@ -54,9 +26,43 @@ typedef unsigned long size_t; void *realloc(void *, size_t);
 void *reallocarray(void *p, size_t n, size_t s) { size_t r; return __builtin_mul_overflow(n, s, &r) ? 0 : realloc(p, r); }
 C
 gcc -shared -fPIC -O1 -nostdlib -fno-stack-protector -Wl,-soname,libshim.so,-z,max-page-size=16384 shim.c -o $R/usr/lib/libshim.so && chmod a+rx $R/usr/lib/libshim.so
-L=/data/data/com.winlator.cmod/files/imagefs/usr/lib; G=/storage/emulated/0/RunnersDualScreen/games/alpha
-see() { grep -v "trace:\|_r_debug" out-$1.txt | cut -c1-260 | head -${2:-25}; grep -iE "RUNNERS" out-$1.txt | grep -iE "createprocess|ShellExec|not found|cannot" | cut -c1-260 | head -8; }
-export PRE=$L/libshim.so:$L/libandroid-sysvshm.so:$L/libfakeinput.so DBG=err+all,fixme-all,+process,+exec
-FILE="NIGHT-RUNNERS PRIVATE ALPHA.exe" EXE='"NIGHT-RUNNERS PRIVATE ALPHA.exe"' run spaces-in-name com.winlator.cmod "$G"; see spaces-in-name 12
-SUB="Night-Runners Private Alpha v3.4.1" FILE="NIGHT-RUNNERS PRIVATE ALPHA.exe" EXE='"NIGHT-RUNNERS PRIVATE ALPHA.exe"' run spaces-in-both com.winlator.cmod "$G/Night-Runners Private Alpha v3.4.1"; see spaces-in-both 12
+
+# ---- software Vulkan in place of the Thor's graphics chip
+docker run --name setup --privileged termux/termux-docker:aarch64 bash -c 'yes | pkg update -y; pkg install -y x11-repo; pkg install -y mesa-vulkan-icd-swrast vulkan-tools' > pkg.txt 2>&1; tail -2 pkg.txt
+docker commit setup thorvk > /dev/null; docker run --rm --entrypoint /system/bin/sh thorvk -c 'ls /data/data/com.termux/files/usr/share/vulkan/icd.d'
+D=$R/home/xuser-1/.wine/drive_c/windows
+for v in 2.3.1; do zstd -dc --long=31 $A/dxwrapper/dxvk-$v.tzst | tar -x -C $D --no-same-owner; done; ls -la $D/system32/d3d11.dll $D/system32/dxgi.dll
+# ---- a real Unity game
+URL=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/Interkarma/daggerfall-unity/releases/latest | grep -o 'https://[^"]*windows_64bit[^"]*zip' | head -1); echo "game: $URL"; curl -fsSL -o game.zip "$URL"
+S=/srv/storage; mkdir -p $S/Download $S/RunnersDualScreen/games/alpha; unzip -q game.zip -d $S/RunnersDualScreen/games/alpha; find $S/RunnersDualScreen/games/alpha -maxdepth 2 | head -12
+EXEPATH=$(find $S/RunnersDualScreen/games/alpha -name "*.exe" ! -name "UnityCrash*" | head -1); GDIR=/storage/emulated/0/${EXEPATH#$S/}; GDIR=$(dirname "$GDIR"); EXE=$(basename "$EXEPATH")
+I=/data/data/com.winlator.cmod/files/imagefs; TX=/data/data/com.termux/files/usr
+play() { # name, extra environment, extra options
+  docker rm -f thor >/dev/null 2>&1
+  docker run -d --name thor --privileged --network host --ipc host --entrypoint /system/bin/sh -u 0 -v /srv/com.winlator.cmod:/data/data/com.winlator.cmod -v $S:/storage/emulated/0 -v /tmp/.X11-unix/X7:$I/usr/tmp/.X11-unix/X0 thorvk -c 'sleep 100000' >/dev/null
+  cat > /srv/com.winlator.cmod/go.sh <<G
+#!/system/bin/sh
+cd $I
+export HOME=$I/home/xuser USER=xuser TMPDIR=$I/usr/tmp WINEPREFIX=$I/home/xuser/.wine PREFIX=$I/usr DISPLAY=:0
+export LD_LIBRARY_PATH=$I/usr/lib:/system/lib64:$TX/lib XDG_DATA_DIRS=$I/usr/share XDG_CONFIG_DIRS=$I/usr/etc/xdg FONTCONFIG_PATH=$I/usr/etc/fonts
+export PATH=$I/opt/proton-11.0-7-arm64ec/bin:$I/usr/bin:/system/bin WINE_NO_DUPLICATE_EXPLORER=1 WINE_DISABLE_FULLSCREEN_HACK=1 HODLL=libwow64fex.dll WINE_X11FORCEGLX=1
+export WINEDEBUG=-all,err+all,+loaddll DXVK_LOG_LEVEL=info DXVK_LOG_PATH=none DXVK_FRAME_RATE=30 WINE_OFFSCREEN_CHECK_MS=100 WINE_FAST_YIELD=1 WINEESYNC=1 VKD3D_FEATURE_LEVEL=12_1
+export WINE_CPU_TOPOLOGY=3:1,2,3 FEX_TSOENABLED=1 FEX_VECTORTSOENABLED=0 FEX_MEMCPYSETTSOENABLED=0 FEX_HALFBARRIERTSOENABLED=1 FEX_X87REDUCEDPRECISION=1 FEX_MULTIBLOCK=1 MESA_VK_WSI_PRESENT_MODE=mailbox
+export DXVK_CONFIG="dxgi.maxDeviceMemory = 2048; dxgi.maxSharedMemory = 2048"
+export VK_ICD_FILENAMES=\$(ls $TX/share/vulkan/icd.d/lvp_icd*.json | head -1)
+export LD_PRELOAD=$I/usr/lib/libshim.so:$I/usr/lib/libandroid-sysvshm.so:$I/usr/lib/libfakeinput.so
+$2
+exec $I/opt/proton-11.0-7-arm64ec/bin/wine explorer /desktop=shell,1280x720 winhandler.exe /dir "$GDIR" '"$EXE"' -screen-width 1280 -screen-height 720 -screen-fullscreen 1 $3
+G
+  chown -R 1000:1000 /srv; chmod 1777 $R/usr/tmp; find $R/home -name Player.log -delete
+  docker exec -d -u 1000 thor /system/bin/sh -c "/system/bin/sh /data/data/com.winlator.cmod/go.sh > /data/data/com.winlator.cmod/out.txt 2>&1; echo exit \$? >> /data/data/com.winlator.cmod/out.txt"
+  local c=0 r="NOTHING DRAWN"; for i in $(seq 1 ${WAIT:-60}); do sleep 4; DISPLAY=:7 import -window root $W/$1.png 2>/dev/null; c=$(identify -format %k $W/$1.png); [ "$c" -gt 40 ] && { r="PICTURE after $((i*4))s"; sleep 12; DISPLAY=:7 import -window root $W/$1.png; break; }; done
+  echo "=== $1: $r, $c colours"; tesseract $W/$1.png - 2>/dev/null | grep -v '^\s*$' | head -8
+  DISPLAY=:7 xwininfo -root -tree 2>/dev/null | grep '"' | grep -v "IME" | head -5
+  grep -v "_r_debug" /srv/com.winlator.cmod/out.txt | grep -iE "err:|info:|warn:|exception|fault|exit|cannot" | awk '!s[$0]++' | cut -c1-230 | head -${LINES_OUT:-45}
+  grep -aoE 'Loaded L"[^"]*"' /srv/com.winlator.cmod/out.txt | grep -iE "d3d|dxgi|vulkan|UnityPlayer|GameAssembly|mono" | awk '!s[$0]++' | head -14
+  P=$(find $R/home -name Player.log | head -1); [ -n "$P" ] && { echo "--- Player.log"; head -45 "$P" | cut -c1-200; } || echo "--- no Player.log"
+  docker rm -f thor >/dev/null
+}
+play balanced "" ""
 exit 0

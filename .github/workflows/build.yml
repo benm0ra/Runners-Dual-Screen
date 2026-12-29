@@ -14,8 +14,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xvfb xz-utils zstd x11-utils xdotool gcc-mingw-w64-x86-64 imagemagick x11-apps
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xvfb tesseract-ocr xz-utils zstd x11-utils xdotool gcc-mingw-w64-x86-64 imagemagick x11-apps
           x86_64-w64-mingw32-gcc -O1 -mwindows -static runners-test/fake-game.c -o fake-game.exe
           curl -fsSLO https://github.com/benm0ra/runners-dual-screen/releases/download/v1.2-alpha/Runners-Dual-Screen.apk
           docker pull -q termux/termux-docker:aarch64
-      - run: sudo bash runners-test/engine.sh
+      - run: sudo -E bash runners-test/engine.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
