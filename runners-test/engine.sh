@@ -21,8 +21,8 @@ run() { # name, app id, path to pass to /dir
   local id=$2 S=/srv/storage; R=/srv/$id/files/imagefs
   rm -rf $S; mkdir -p $S/RunnersDualScreen/games/alpha/Night-Runners_Data $S/Download; cp fake-game.exe $S/RunnersDualScreen/games/alpha/Night-Runners.exe; chmod -R a+rwX $S
   I=/data/data/$id/files/imagefs
-  docker rm -f t >/dev/null 2>&1
-  docker run -d --name t --privileged --network host --entrypoint /system/bin/sh -u 0 \
+  docker rm -f thor >/dev/null 2>&1
+  docker run -d --name thor --privileged --network host --entrypoint /system/bin/sh -u 0 \
     -v /srv/$id:/data/data/$id -v $S:/storage/emulated/0 -v /tmp/.X11-unix/X7:$I/usr/tmp/.X11-unix/X0 termux/termux-docker:aarch64 -c 'sleep 100000' >/dev/null
   cat > /srv/$id/go.sh <<G
 #!/system/bin/sh
@@ -34,13 +34,13 @@ export VK_ICD_FILENAMES=$I/usr/share/vulkan/icd.d/wrapper_icd.aarch64.json WINED
 exec $I/opt/proton-11.0-7-arm64ec/bin/wine explorer /desktop=shell,1280x720 winhandler.exe /dir "$3" Night-Runners.exe -screen-width 1280
 G
   chmod 755 /srv/$id/go.sh
-  docker exec -d t /system/bin/sh -c "/system/bin/sh /data/data/$id/go.sh > /data/data/$id/out.txt 2>&1; echo exit \$? >> /data/data/$id/out.txt"
-  local r=FAILED; for i in $(seq 1 45); do sleep 2; [ -f $S/RunnersDualScreen/games/alpha/it-ran.txt ] && { r="ran after $((i*2))s"; break; }; done
+  docker exec -d thor /system/bin/sh -c "/system/bin/sh /data/data/$id/go.sh > /data/data/$id/out.txt 2>&1; echo exit \$? >> /data/data/$id/out.txt"
+  local r=FAILED; for i in $(seq 1 30); do sleep 2; [ -f $S/RunnersDualScreen/games/alpha/it-ran.txt ] && { r="ran after $((i*2))s"; break; }; done
   echo "=== $1: $r"; cat $S/RunnersDualScreen/games/alpha/it-ran.txt 2>/dev/null
   DISPLAY=:7 xwininfo -root -tree 2>/dev/null | grep '"' | head -5
-  docker exec t /system/bin/sh -c 'ps -A -o ARGS 2>/dev/null || ps' | grep -i "wine\|exe" | grep -v go.sh | cut -c1-160 | head -12
+  docker exec thor /system/bin/sh -c 'ps -A -o ARGS 2>/dev/null || ps' | grep -i "wine\|exe" | grep -v go.sh | cut -c1-160 | head -12
   grep -v "loaddll" /srv/$id/out.txt | tail -${LINES_OUT:-25} | cut -c1-260
-  cp /srv/$id/out.txt $W/out-$1.txt; docker rm -f t >/dev/null
+  cp /srv/$id/out.txt $W/out-$1.txt; docker rm -f thor >/dev/null
 }
 build com.winlator.cmod
 run original-id_unix-path com.winlator.cmod /storage/emulated/0/RunnersDualScreen/games/alpha
