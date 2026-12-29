@@ -50,7 +50,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
     static DashActivity dash;
     /** True from starting a game until the launcher is back in front. */
     static volatile boolean playing;
-    /** The person closed the phone screen, so don't reopen it until the app is opened again. */
+    /** The person closed the phone screen, so don't reopen it until they turn it on in Setup or open the app again. */
     static volatile boolean phoneClosed;
     static final Handler UI = new Handler(Looper.getMainLooper());
 
@@ -312,10 +312,11 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
         }
 
         /** Opens or closes the phone on whichever screen the launcher isn't using. */
-        @JavascriptInterface public void companion(final boolean on) {
+        @JavascriptInterface public void companion(final boolean on, final boolean byHand) {
+            if (byHand) phoneClosed = false; // using the switch in Setup overrides an earlier close
             runOnUiThread(new Runnable() { public void run() {
                 if (!on) { if (dash != null) dash.finish(); return; }
-                if (dash == null && !phoneClosed) openPhone(otherThan(here()));
+                if ((dash == null || dash.isFinishing()) && !phoneClosed) openPhone(otherThan(here()));
             } });
         }
 
@@ -340,7 +341,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             if (b != null) bat.put("level", b.getIntExtra("level", 0) * 100 / Math.max(1, b.getIntExtra("scale", 100)))
                 .put("temp", b.getIntExtra("temperature", 0) / 10.0)
                 .put("charging", b.getIntExtra("plugged", 0) != 0);
-            return o.put("builds", builds).put("battery", bat).put("playing", playing).put("engine", new JSONObject().put("ready", engineReady()).put("progress", Engine.progress).put("error", Engine.error))
+            return o.put("builds", builds).put("battery", bat).put("playing", playing).put("phoneClosed", phoneClosed).put("engine", new JSONObject().put("ready", engineReady()).put("progress", Engine.progress).put("error", Engine.error))
                 .put("storage", hasStorage()).put("displays", displays().length).put("busy", busy).put("itch", itchState()).put("newsAt", prefs().getLong("news.at", 0))
                 .put("track", track().isFile() ? prefs().getString("track", "Your track") : getResources().getIdentifier("menu", "raw", getPackageName()) != 0 ? "Built-in beat" : "").toString();
         }
@@ -615,7 +616,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
         }
 
         @JavascriptInterface public void close() {
-            if (Screen.this == dash) phoneClosed = true;
+            if (Screen.this == dash) { phoneClosed = true; post("phoneClosed", null); }
             runOnUiThread(new Runnable() { public void run() { finish(); } }); }
     }
 

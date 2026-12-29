@@ -21,29 +21,29 @@ const SLOW=[
  ["720",s=>lines(s)>720,{resolution:"1280x720"},"Lower the resolution to 720p"],
  ["cores",s=>!s.bigCores,{bigCores:true},"Use the fast cores only"],
  ["540",s=>lines(s)===720,{resolution:"960x540",sharpen:true},"Drop to 540p and sharpen the picture"],
- ["mem",s=>!s.fastMemory&&isTurnip(s),{fastMemory:true},"Turn on Turnip fast memory"],
- ["threads",s=>!s.threads,{threads:true},"Turn on threaded rendering"],
+ ["mem",s=>!s.fastMemory&&isTurnip(s),{fastMemory:true},"Turn on fast graphics memory"],
+ ["threads",s=>!s.threads,{threads:true},"Spread drawing over more cores (threaded rendering)"],
  ["extreme",s=>s.preset==="PERFORMANCE",{preset:"EXTREME"},"Use the Extreme CPU mode"],
  ["480",s=>lines(s)===540,{resolution:"854x480",sharpen:true},"Drop to 480p"],
  ["gen",s=>!s.frameGen,{frameGen:true,fps:30,lowLatency:true},"Cap at 30 and generate the frames in between"]
 ];
 const CRASH=[
- ["x1",s=>s.forceVulkan,{forceVulkan:false},"Stop asking the game for Vulkan"],
- ["x2",s=>s.threads,{threads:false},"Turn off threaded rendering"],
+ ["x1",s=>s.forceVulkan,{forceVulkan:false},"Turn off direct graphics (Vulkan)"],
+ ["x2",s=>s.threads,{threads:false},"Stop spreading drawing over more cores (threaded rendering)"],
  ["x3",s=>s.frameGen,{frameGen:false},"Turn off frame generation"],
- ["x4",s=>s.fastMemory,{fastMemory:false},"Turn off Turnip fast memory"],
+ ["x4",s=>s.fastMemory,{fastMemory:false},"Turn off fast graphics memory"],
  ["x5",s=>/EXTREME|PERFORMANCE/.test(s.preset),{preset:"INTERMEDIATE"},"Use the Middle CPU mode"],
- ["x6",s=>s.dxvk==="2.3.1",{dxvk:"1.10.3"},"Switch to DXVK 1.10.3"],
+ ["x6",s=>s.dxvk==="2.3.1",{dxvk:"1.10.3"},"Use the older graphics translator (DXVK 1.10.3)"],
  ["x7",s=>s.preset==="INTERMEDIATE",{preset:"COMPATIBILITY"},"Use the Safe CPU mode"],
- ["x8",s=>s.driver!=="System",{driver:"System"},"Switch to the System driver"]
+ ["x8",s=>s.driver!=="System",{driver:"System"},"Use AYN's own graphics driver"]
 ];
 const GLITCH=[
- ["g1",s=>s.fastMemory,{fastMemory:false},"Turn off Turnip fast memory"],
+ ["g1",s=>s.fastMemory,{fastMemory:false},"Turn off fast graphics memory"],
  ["g2",s=>s.frameGen,{frameGen:false},"Turn off frame generation"],
- ["g3",s=>s.forceVulkan,{forceVulkan:false},"Stop asking the game for Vulkan"],
- ["g4",s=>s.threads,{threads:false},"Turn off threaded rendering"],
- ["g5",s=>s.dxvk==="2.3.1",{dxvk:"1.10.3"},"Switch to DXVK 1.10.3"],
- ["g6",s=>s.driver!=="System",{driver:"System"},"Switch to the System driver"]
+ ["g3",s=>s.forceVulkan,{forceVulkan:false},"Turn off direct graphics (Vulkan)"],
+ ["g4",s=>s.threads,{threads:false},"Stop spreading drawing over more cores (threaded rendering)"],
+ ["g5",s=>s.dxvk==="2.3.1",{dxvk:"1.10.3"},"Use the older graphics translator (DXVK 1.10.3)"],
+ ["g6",s=>s.driver!=="System",{driver:"System"},"Use AYN's own graphics driver"]
 ];
 /* memory per build: bad = step ids that broke things, last = {id,before} from the latest applied step */
 function advise(result,s,memory){
