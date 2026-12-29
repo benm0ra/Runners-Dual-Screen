@@ -11,10 +11,16 @@ A launcher for playing Night-Runners (Prologue and Private Alpha) on the AYN Tho
 **Alpha.** It passes its automated tests, but nobody has confirmed it on a real Thor yet. Expect problems.
 
 1. Download `Runners-Dual-Screen.apk` from [Releases](https://github.com/benm0ra/runners-dual-screen/releases).
-2. If Winlator Ludashi is installed, uninstall it first, because both use the same app ID. That deletes its games and settings, so back up what you need.
+2. Keep Ludashi installed. Close the other app’s game session before launching because both engines use some of the same local ports. Builds using `com.thorgarage.runners` install separately. Older Runners builds (through 1.2-alpha) share Ludashi’s ID. Back up saves and settings before removing any older app. The new install has its own private container and settings, but imported games in shared storage may still be shared. Avoid deleting shared imports from either app.
 3. Install the APK, open it and follow the three steps.
 
 Something broke? In the app, open Setup, Help, Copy report, and paste it into a [new issue](https://github.com/benm0ra/runners-dual-screen/issues/new).
+
+## Auto Tune (beta)
+
+In Speed, enable the FPS counter, disable frame generation and select **Test and launch**. Start driving promptly. The first 30 seconds of detected window updates are warmup. The next 60 seconds count updates and when available, intervals longer than 1.5 times the target frame duration. Pauses over three seconds restart warmup. Uncapped runs use 30 as the target.
+
+Quit and check Speed. Below 95% of target, try one lower resolution and repeat the same route. Restore the prior resolution there if needed. The test cannot distinguish menus from driving or verify actual panel FPS. It saves only the latest result per edition and hides results when the detected build changes. A missing sample never changes settings.
 
 ## How it's put together
 

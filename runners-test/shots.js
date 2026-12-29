@@ -6,6 +6,12 @@ const mock=(o)=>{window.__o=Object.assign({alpha:true,prologue:true,winlator:tru
  list:(p,m)=>m==='audio'?JSON.stringify({name:'Download',path:'/d',empty:false,items:[{name:'beat.mp3',path:'/d/beat.mp3',dir:false}]}):JSON.stringify({name:"Download",path:"/d",empty:false,items:[{name:"Up one folder",path:"/",dir:true},{name:"NIGHT-RUNNERS PRIVATE ALPHA v2.83.zip",path:"/d/a.zip",dir:false},{name:"Screenshots",path:"/d/s",dir:true}]}),
  inspect:()=>JSON.stringify({kind:"alpha"}),importBuild(p,k){o2.imp=k},cancelImport(){},launch(k,s){o2.launched.push([k,JSON.parse(s)]);return ""},report:()=>"r",copy(t){o2.clip=t},paste:()=>o2.clip||"",remove(k){o2[k]=false},close(){o2.closed=1},askStorage(){},setUpEngine(){o2.setup=1},engineSettings(){},installDriver:()=>'Turnip_v27_R3',music(v){o2.music=v},itchConnect(){o2.itch={user:'jess',checked:Date.now(),alpha:{name:'NIGHT-RUNNERS PRIVATE ALPHA v3.3.12.zip',date:'2026-12-20T10:00:00Z',size:7.4e9,available:true,update:true,same:false,note:''},prologue:{note:'Not on this account.'}};setTimeout(()=>onNative('itch',''),50)},itchCheck(){},itchDisconnect(){o2.itch=null},itchDownload(k){o2.dl=k},news:()=>JSON.stringify(o2.nonews?[]:[{from:'Kickstarter',title:'Night-Runners Private Alpha v3.4.x Update Log + Dev Update',date:'2026-12-28T15:10:00Z',text:'Sample text for the layout test.',url:'https://www.kickstarter.com/projects/night-runners/night-runners/posts/4896463'},{from:'Kickstarter',title:'Night-Runners Private Alpha v3.3.x Update Log + Dev Update',date:'2026-11-30T15:10:00Z',text:'',url:'https://www.kickstarter.com/projects/night-runners/night-runners/posts/4874754'}]),newsFetch(){},newsOpen(u){o2.post=u},companion(v,h){o2.phone=v;if(h)o2.phoneClosed=false},toMain(c){o2.cmd=c},hasMain:()=>true,setTrack(){o2.track='beat.mp3';return ''},open(w){o2.link=w}};};
 (async()=>{const br=await chromium.launch();const out=process.argv[2];const errs=[];let n=0;const ok=(c,m)=>{if(!c)throw Error("FAIL "+m);n++;console.log("ok  "+m)};
+ const {scoreTest}=require('../app/src/main/assets/runners/logic.js');
+ const testSettings={resolution:'1280x720',fps:30};
+ ok(!scoreTest('1,1800,60000,-1',1,testSettings).message.includes('% late'),'native batches omit pacing');
+ ok(!scoreTest('2,1000,60000,20',1,testSettings).next,'stale sample rejected');
+ ok(!scoreTest('1,1000,50000,20',1,testSettings).next,'incomplete sample rejected');
+ ok(!scoreTest('1,1800,60000,0',1,testSettings).next,'stable sample holds settings');
  const open=async(w,h,o={},hash="")=>{const c=await br.newContext({viewport:{width:w,height:h},deviceScaleFactor:1.5});const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>m.type()==='error'&&errs.push(m.text()));await p.addInitScript(mock,o);await p.goto('file://'+path.resolve('app/src/main/assets/runners/index.html')+hash);await p.evaluate(()=>document.fonts.ready);return p};
  let p=await open(768,432);await p.waitForTimeout(100);ok(await p.evaluate(()=>$('.side .body').classList.contains('down')),'first screen shows there is more below');await p.screenshot({path:out+'/top.png'});
  for(const t of ['picture','speed','news','setup']){await p.click(`[data-tab=${t}]`);await p.screenshot({path:out+`/top-${t}.png`});}
@@ -51,4 +57,20 @@ const mock=(o)=>{window.__o=Object.assign({alpha:true,prologue:true,winlator:tru
  p=await open(496,432,{},'#dash');await p.screenshot({path:out+'/ph-home.png'});ok(await p.evaluate(()=>$('.lcd').scrollHeight<=$('.lcd').clientHeight),'phone home fits without scrolling '+await p.evaluate(()=>$('.lcd').scrollHeight+'/'+$('.lcd').clientHeight));ok(await p.evaluate(()=>getComputedStyle(document.body,':before').animationName)==='none','phone grain holds still');for(const g of['log','memo']){await p.click('[data-page='+g+']');await p.screenshot({path:out+'/ph-'+g+'.png'})}
  await p.click('[data-page=run]');await p.click('[data-act=closeDash]');ok(await p.evaluate(()=>__o.closed)===1,'phone can be put away');
  p=await open(496,432,{seed:JSON.stringify({run:{kind:'alpha',at:Date.now()-20*60000,asked:false,on:true,level:90,hot:40}})},'#dash');ok(await p.evaluate(()=>{page='home';renderDash();return !$('[data-act=phoneGo]')}),'no launch button on the phone during a run');await p.evaluate(()=>{page='run';renderDash()});await p.click('[data-run=slow]');await p.evaluate(()=>refresh());await p.click('.sheet .main');ok(await p.evaluate(()=>JSON.parse(Native.getData()).tunes.alpha.preset)==='PERFORMANCE','a change picked on the phone is saved even after a refresh');
+ p=await open(768,432);
+ await p.click('[data-tab=speed]');
+ await p.click('[data-act=testRun]');
+ await p.waitForFunction(()=>__o.launched.length===1);
+ await p.evaluate(()=>{
+   Native.sample=()=>__o.launched[0][1].sampleId+',1200,60000,90';
+   onNative('resume',null);
+ });
+ ok(/20.0 updates/.test(await p.innerText('body')),'measured sample appears on return');
+ await p.evaluate(()=>{N.builds.alpha.stamp='another-build';render()});
+ ok(!await p.locator('[data-act=applyTest]').count(),'different builds hide old test suggestions');
+ await p.evaluate(()=>{delete N.builds.alpha.stamp;render()});
+ await p.click('[data-act=applyTest]');
+ ok(await p.evaluate(()=>JSON.parse(Native.getData()).tunes.alpha.resolution==='960x540'),'test changes one resolution step');
+ await p.click('[data-act=undoTest]');
+ ok(await p.evaluate(()=>JSON.parse(Native.getData()).tunes.alpha.resolution==='1280x720'),'restore previous resolution');
  ok(!errs.length,'no script errors '+errs);console.log(n+' passed');await br.close()})().catch(e=>{console.error(e);process.exit(1)});

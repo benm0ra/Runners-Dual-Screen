@@ -417,10 +417,12 @@ public class WinlatorHUD extends View {
 
     public void onFrame() {
         if (!rendererActive && !userEnabled) return;
+        com.thorgarage.launcher.FrameSample.tick(1, false);
         frameAccum.incrementAndGet();
     }
 
     public void onNativeFrames(long count) {
+        com.thorgarage.launcher.FrameSample.tick(count, true);
         if (userEnabled && count > 0) frameAccum.addAndGet((int) Math.min(count, Integer.MAX_VALUE));
     }
 

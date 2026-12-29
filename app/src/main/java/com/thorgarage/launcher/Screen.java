@@ -394,7 +394,10 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             JSONObject o = new JSONObject(), builds = new JSONObject();
             for (String k : new String[]{"alpha", "prologue"}) {
                 File exe = exeOf(k);
-                builds.put(k, new JSONObject().put("path", exe == null ? "" : exe.getPath())
+                File assembly = exe == null ? null : new File(exe.getParentFile(), "GameAssembly.dll");
+                String stamp = exe == null ? "" : prefs().getString(k + ".upload", "") + ":" + exe.length()
+                    + ":" + exe.lastModified() + ":" + assembly.length() + ":" + assembly.lastModified();
+                builds.put(k, new JSONObject().put("stamp", stamp).put("path", exe == null ? "" : exe.getPath())
                     .put("ok", exe != null && exe.isFile())
                     .put("ours", exe != null && exe.getPath().startsWith(managedDir(k).getPath() + "/"))
                     .put("unity", prefs().getString(k + ".unity", "unknown"))
@@ -510,6 +513,10 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             return Core.shortcut("Night-Runners " + title(kind), exeOf(kind), container, s, fastCores());
         }
 
+        @JavascriptInterface public String sample(String kind) {
+            return known(kind) ? prefs().getString("sample." + kind, "") : "";
+        }
+
         /** Returns "" when started, "dash" when this screen should become the dashboard, or an error to show. */
         @JavascriptInterface public String launch(String kind, String json, boolean wantDash, boolean swap) {
             try {
@@ -530,6 +537,18 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
 
                 Intent game = new Intent(Screen.this, com.winlator.cmod.XServerDisplayActivity.class)
                     .putExtra("container_id", container).putExtra("shortcut_path", f.getPath()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                JSONObject options = new JSONObject(json);
+                String id = options.optString("sampleId", "");
+                int cap = options.optInt("fps", 30);
+                int sampleTarget = cap == 40 || cap == 60 ? cap : 30;
+                SharedPreferences store = prefs();
+                if (id.isEmpty()) FrameSample.arm(0, null);
+                else {
+                    String key = "sample." + kind;
+                    store.edit().remove(key).apply();
+                    FrameSample.arm(sampleTarget, (frames, ms, late) -> store.edit().putString(key,
+                        id + "," + frames + "," + ms + "," + late).apply());
+                }
                 CarFeed.start();
                 int second = otherThan(Display.DEFAULT_DISPLAY);
                 gameDisplay = swap && second >= 0 ? second : Display.DEFAULT_DISPLAY;
@@ -544,6 +563,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 startActivity(game, on(target)); // last, so the game has the controls
                 return wantDash && !covered ? "dash" : "";
             } catch (Exception e) {
+                FrameSample.arm(0, null);
                 playing = false;
                 runOnUiThread(new Runnable() { public void run() { keysPassBy(false); if (dash != null) dash.keysPassBy(false); } });
                 return readable(e);

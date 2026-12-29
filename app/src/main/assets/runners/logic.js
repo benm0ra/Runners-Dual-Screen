@@ -69,4 +69,18 @@ function textToTune(text){
  try{const m=/tune:\s*([A-Za-z0-9+/=]+)/.exec(text||"");const o=JSON.parse(decodeURIComponent(escape(atob(m[1]))));
   const set=cleanTune(o.set);return Object.keys(set).length<5?null:{name:String(o.name||"Shared tune").slice(0,30),set};}catch(e){return null;}
 }
-if(typeof module!=="undefined")module.exports={DEFAULTS,PROFILES,profileName,advise,cleanTune,tuneToText,textToTune,SLOW,CRASH,GLITCH,pick};
+function scoreTest(raw, id, settings) {
+ const [run, frames, ms, late] = raw.split(",").map(Number);
+ if (run !== id || !(ms >= 60000 && ms <= 63000 && frames > 0 && (late === -1 || late >= 0 && late <= frames)))
+   return {message:"No complete sample. Keep the FPS counter on and drive for at least 90 seconds. Some renderers cannot report updates."};
+ const target = settings.fps || 30, rate = frames * 1000 / ms;
+ const sizes = ["854x480", "960x540", "1280x720", "1920x1080"];
+ const lower = sizes[sizes.indexOf(settings.resolution) - 1];
+ const slow = rate < target * .95;
+ const next = slow && lower || null;
+ const advice = next ? "Test one lower resolution on the same route." :
+   slow ? "Already at the lowest tested setting. Try lower in-game detail." :
+   late / frames > .05 ? "Uneven pacing. Repeat on the same route." : "Keep this resolution.";
+ return {next, message:settings.resolution+" · "+rate.toFixed(1)+" updates/s · target "+target+(late === -1 ? ". " : " · "+(100*late/frames).toFixed(1)+"% late. ")+advice};
+}
+if(typeof module!=="undefined")module.exports={scoreTest,DEFAULTS,PROFILES,profileName,advise,cleanTune,tuneToText,textToTune,SLOW,CRASH,GLITCH,pick};

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Opens the app on an emulator with a simulated second screen the size of the Thor's, waits for the first-run setup,
 # then launches a stand-in Windows program the way a person would. It can't show how the game performs: that needs the Thor's own chip.
-P=com.winlator.cmod; O=emulator-out; DATA=/data/data/$P; GAME=/sdcard/RunnersDualScreen/games/alpha; mkdir -p $O
+P=com.thorgarage.runners; O=emulator-out; DATA=/data/data/$P; GAME=/sdcard/RunnersDualScreen/games/alpha; mkdir -p $O
 say() { echo "== $*"; }
 crashed() { adb logcat -d > $O/log.txt; if grep -A25 "FATAL EXCEPTION" $O/log.txt | grep -q "$P"; then grep -A25 "FATAL EXCEPTION" $O/log.txt; exit 1; fi; }
 adb shell wm size 1920x1080; adb shell wm density 400

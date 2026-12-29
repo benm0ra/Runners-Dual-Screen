@@ -161,13 +161,13 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.winlator.cmod"
+        applicationId "com.thorgarage.runners"
         minSdkVersion 28
         // We’re preserving Winlator’s request to keep targetSdkVersion at 28
         targetSdkVersion 28
 
-        versionCode 103
-        versionName "1.2-alpha"
+        versionCode 104
+        versionName "1.3-alpha"
 
         // External native build from Winlator
         externalNativeBuild {
@@ -237,6 +237,7 @@ android {
     testOptions { unitTests.includeAndroidResources = true }
 
     buildFeatures {
+        buildConfig = true
         prefab = true
         compose = true
     }

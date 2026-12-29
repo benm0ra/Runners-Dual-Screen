@@ -108,7 +108,7 @@ const PAGES = {
   },
   speed() {
     const s = tune(), on = [s.fastMemory, s.threads, s.forceVulkan, s.extraArgs].filter(Boolean).length;
-    return seg("fps", "Frame cap", "A steady 30 often feels better than a jumpy 45.", [[30, "30"], [40, "40"], [60, "60"], [0, "Off"]]) +
+    return autoPanel() + seg("fps", "Frame cap", "A steady 30 often feels better than a jumpy 45.", [[30, "30"], [40, "40"], [60, "60"], [0, "Off"]]) +
       seg("preset", "CPU mode", "How boldly Windows code is translated. Go safer if the game crashes.", [["COMPATIBILITY", "Safe"], ["INTERMEDIATE", "Middle"], ["PERFORMANCE", "Fast"], ["EXTREME", "Extreme"]]) +
       sw("frameGen", "Frame generation", "Adds an in-between frame for each real one. Looks smoother, but steering reacts a little later.", s.frameGen) +
       sw("bigCores", "Fast cores only", "Keeps the game off the slow battery-saving cores.", s.bigCores) +
@@ -268,7 +268,7 @@ const PHONE = {
         <div class="entry"><p>The car cluster needs a game mod that isn't made yet.</p></div><button class="btn" data-act="demo">Preview the cluster</button>${away}`;
     }
     const mins = Math.max(0, Math.floor((Date.now() - D.run.at) / 60000)), left = batteryLeft(mins);
-    return `<h1>${TITLE[D.run.kind]}</h1><p>${esc(summary(tune()))}</p>
+    return `<h1>${TITLE[D.run.kind]}</h1><p>${esc(summary(D.run.settings || tune()))}</p>
       <div class="gauges"><div><b>${mm(mins)}</b><span>This run</span></div><div><b>${b.temp.toFixed(0)}°C</b><span>${b.temp >= 43 ? "Running hot, turn up the fan" : "Battery heat"}</span></div></div>
       ${left ? `<p>Battery ${left}.</p>` : ""}<p class="say">"How's it running?"</p>${runButtons()}${away}`;
   },
@@ -298,7 +298,8 @@ function endRun(fresh) {
   if (!running()) return;
   const r = D.run, end = fresh && r.seen && Date.now() - r.seen > 180000 ? r.seen : Date.now(); // if the app was killed, trust the last minute we saw
   r.on = false;
-  if (end - r.at > 8000) D.log = [{ k: r.kind, at: r.at, mins: Math.floor((end - r.at) / 60000), tune: summary(D.tunes[r.kind]), res: r.res || "", used: r.level - N.battery.level, hot: Math.max(r.hot, N.battery.temp) }].concat(D.log).slice(0, 30);
+  if (r.test) finishTest(r);
+  if (end - r.at > 8000) D.log = [{ k: r.kind, at: r.at, mins: Math.floor((end - r.at) / 60000), tune: summary(r.settings || D.tunes[r.kind]), res: r.res || "", used: r.level - N.battery.level, hot: Math.max(r.hot, N.battery.temp) }].concat(D.log).slice(0, 30);
   save();
 }
 const runButtons = () => `<div class="runs"><button class="btn" data-run="good">Runs well</button><button class="btn" data-run="slow">Too slow</button><button class="btn" data-run="glitch">Picture is broken</button><button class="btn" data-run="crash">Crashed or black screen</button></div>`;
@@ -393,43 +394,74 @@ function beginSetup() { Native.setUpEngine(); N.engine = { ready: false, progres
 
 /* ---------- launching and learning ---------- */
 
-function go() {
+function autoPanel() {
+  const m = D.memory[D.current], s = tune(), t = m.test;
+  let status = "Start driving promptly. After 30 seconds of warmup, the next minute of window updates is measured. Return here after quitting.";
+  let action = "";
+  if (t && t.stamp === build().stamp && !running()) {
+    status = t.message;
+    if (t.next && JSON.stringify(s) === JSON.stringify(t.settings))
+      action = `<button class="btn" data-act="applyTest">Try ${esc(t.next)} next</button>`;
+  }
+  if (!running() && m.undo && m.undo.stamp === build().stamp && s.resolution === m.undo.after)
+    action += '<button class="btn" data-act="undoTest">Restore previous resolution</button>';
+  return `<div class="step"><h3>Auto Tune · Beta</h3><p class="note">${esc(status)}</p><div class="row"><button class="btn" data-act="testRun">Test and launch</button>${action}</div></div>`;
+}
+
+function finishTest(r) {
+  const m = D.memory[r.kind], settings = r.settings, stamp = r.stamp;
+  const raw = Native.sample ? Native.sample(r.kind) : "";
+  const t = m.test = scoreTest(raw, r.at, settings);
+  Object.assign(t, {stamp, settings});
+  if (r.res && r.res !== "slow") t.next = null;
+}
+
+let launching = false;
+function go(test = false) {
+  if (launching) return;
   if (N.busy) return progress();
   if (!N.engine.ready) return engineSheet();
   if (!build().path || !build().ok) return startImport();
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return start();
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return start(test);
   const c = $("#card"), lines = ["Don't lift.", "No traffic tonight.", "One more run.", "Lights off."];
   c.textContent = lines[Math.floor(Math.random() * lines.length)];
   c.className = "on";
-  setTimeout(start, 650);
+  launching = true;
+  setTimeout(() => { launching = false; start(test); }, 650);
   setTimeout(() => { c.className = ""; }, 1500);
 }
-function start() {
+function start(test) {
   const before = D.run;
-  D.run = { kind: D.current, at: Date.now(), asked: false, on: true, level: N.battery.level, hot: N.battery.temp };
+  D.run = { settings: {...tune()}, stamp: build().stamp, test: test === true, kind: D.current, at: Date.now(), asked: false, on: true, level: N.battery.level, hot: N.battery.temp };
   save();
-  const err = Native.launch(D.current, JSON.stringify(tune()), D.dash && !N.phoneClosed, D.swap);
+  const err = Native.launch(D.current, JSON.stringify(D.run.test ? {...tune(), sampleId: String(D.run.at)} : tune()), D.dash && !N.phoneClosed, D.swap);
   if (err === "dash") { dashHere = true; page = "run"; render(); }
   else if (err) { D.run = before; save(); tell("Couldn't start the game", err); }
 }
 function askRun() {
   if (D.run) { D.run.asked = true; save(); }
   const kind = D.run ? D.run.kind : D.current;
+  if (D.run && D.run.test) tab = "speed";
   if (kind !== D.current) { D.current = kind; save(); }
   render();
-  sheet(`<p class="say">"So, how did it run?"</p><p class="note">${TITLE[kind]}. Pick one and the launcher suggests what to change.</p>${runButtons()}<div class="row"><button class="btn" data-s="0">Skip</button></div>`);
+  sheet(`<p class="say">"So, how did it run?"</p><p class="note">${D.run && D.run.test && D.memory[kind].test && D.memory[kind].test.stamp === build(kind).stamp ? esc(D.memory[kind].test.message) : TITLE[kind] + ". Pick one and the launcher suggests what to change."}</p>${runButtons()}<div class="row"><button class="btn" data-s="0">Skip</button></div>`);
   layer.onpick = shut;
 }
 function rated(result) {
   D = load();
-  const k = D.current, m = D.memory[k], s = tune();
+  const k = D.run ? D.run.kind : D.current, m = D.memory[k], s = D.tunes[k];
   shut();
   if (D.run) { D.run.asked = true; D.run.res = result; if (D.log[0] && D.log[0].at === D.run.at) D.log[0].res = result; }
   if (result === "good") {
-    D.good[k] = Object.assign({}, s);
+    if (D.run && D.run.test && !D.run.on && m.test) m.test.next = null;
+    D.good[k] = Object.assign({}, D.run && D.run.kind === k && D.run.settings || s);
     m.last = null;
     save(); render();
     return toast("Saved as a tune that runs well");
+  }
+  if (D.run && D.run.test && !D.run.on && m.test && result !== "slow") m.test.next = null;
+  if (D.run && D.run.test && result === "slow") {
+    save(); render(); return tell("Auto Tune", !D.run.on && m.test && m.test.stamp === build(k).stamp ? m.test.message : "Quit the game and check Speed for results.");
   }
   const a = advise(result, s, m);
   save();
@@ -451,6 +483,27 @@ function report() { Native.copy(Native.report(D.current, JSON.stringify(tune()))
 
 const changed = () => { D.memory[D.current].last = null; save(); render(); };
 const ACT = {
+  testRun() {
+    if (tune().frameGen || !tune().hud) return tell("Auto Tune", "Turn off frame generation and enable the FPS counter first.");
+    if (N.playing || running()) return toast("Quit the game before testing");
+    go(true);
+  },
+  applyTest() {
+    const m = D.memory[D.current], t = m.test;
+    if (!t || !t.next || t.stamp !== build().stamp || JSON.stringify(tune()) !== JSON.stringify(t.settings)) return;
+    m.undo = {stamp: t.stamp, before: tune().resolution, after: t.next};
+    tune().resolution = t.next;
+    t.next = null;
+    changed();
+  },
+  undoTest() {
+    const m = D.memory[D.current];
+    if (!m.undo || m.undo.stamp !== build().stamp) return;
+    if (tune().resolution !== m.undo.after) return;
+    tune().resolution = m.undo.before;
+    delete m.undo;
+    changed();
+  },
   connect, check() { working("Checking itch.io"); Native.itchCheck(false); },
   disconnect() { choose("Disconnect itch.io?", "This removes the key from this Thor. To cancel the key itself, delete it on itch.io.", ["Disconnect", "Keep it"], i => { if (!i) { Native.itchDisconnect(); refresh(); } }); },
   download() {
@@ -488,7 +541,7 @@ const ACT = {
   phone() { demo = 0; hudOff = true; renderDash.last = ""; if (!isDash && !running()) { dashHere = false; return render(); } renderDash(); },
   phoneGo() { Native.toMain("go"); },
   memo() { ask("Memo for " + TITLE[D.current], "Parts, gear ratios, who to race next.", D.memo[D.current] || "", "text", v => { D.memo[D.current] = v; save(); render(); }, true); },
-  closeDash() { demo = 0; if (isDash) Native.close(); else { endRun(); page = ""; dashHere = false; renderDash.last = ""; render(); } }
+  closeDash() { demo = 0; if (isDash) Native.close(); else { N = JSON.parse(Native.state()); if (!N.playing) endRun(); page = ""; dashHere = false; renderDash.last = ""; render(); } }
 };
 function refresh() { N = JSON.parse(Native.state()); render(); }
 
@@ -591,10 +644,10 @@ window.onNative = (type, data) => {
   if (type === "resume") {
     D = load(); N = JSON.parse(Native.state());
     if (!N.busy && $("#pw", layer)) shut();
-    if (!isDash && !dashHere) endRun();
+    if (!isDash && !dashHere && !N.playing) endRun();
     if (!isDash && D.dash && N.displays > 1) Native.companion(true, false); // it closes when you leave for another app
     render();
-    if (!isDash && !dashHere && D.run && !D.run.asked && Date.now() - D.run.at > 8000 && !layer.classList.contains("open")) askRun();
+    if (!isDash && !dashHere && !N.playing && D.run && !D.run.asked && Date.now() - D.run.at > 8000 && !layer.classList.contains("open")) askRun();
   }
 };
 if (isDash) setInterval(refresh, 10000); else setInterval(() => { if (dashHere) refresh(); }, 10000);
