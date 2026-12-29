@@ -359,7 +359,19 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
 
     // ---- what the page can call (runs on a background thread) --------------------
 
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (!SaveBridge.result(this, request, result, data)) super.onActivityResult(request, result, data);
+    }
+
     final class Bridge {
+        @JavascriptInterface public String saves(String kind) {
+            return SaveBridge.status(Screen.this, kind);
+        }
+
+        @JavascriptInterface public void saveAction(String kind, String action) {
+            UI.post(() -> SaveBridge.action(Screen.this, kind, action));
+        }
+
         @JavascriptInterface public String getData() { return prefs().getString("data", "{}"); }
         /** Saves, and tells the other screen so both always show the same thing. */
         @JavascriptInterface public void setData(String json) {
@@ -519,6 +531,13 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
 
         /** Returns "" when started, "dash" when this screen should become the dashboard, or an error to show. */
         @JavascriptInterface public String launch(String kind, String json, boolean wantDash, boolean swap) {
+            synchronized (SaveBridge.class) {
+                if (SaveBridge.working) return "Wait for the save operation to finish.";
+                return launchGame(kind, json, wantDash, swap);
+            }
+        }
+
+        private String launchGame(String kind, String json, boolean wantDash, boolean swap) {
             try {
                 File exe = known(kind) ? exeOf(kind) : null;
                 if (exe == null || !exe.isFile()) return "The game files are missing. Import the build again.";
@@ -536,7 +555,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 try { out.write(shortcut(kind, s, container).getBytes("UTF-8")); } finally { out.close(); }
 
                 Intent game = new Intent(Screen.this, com.winlator.cmod.XServerDisplayActivity.class)
-                    .putExtra("container_id", container).putExtra("shortcut_path", f.getPath()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    .putExtra("runnersEdition", kind).putExtra("container_id", container).putExtra("shortcut_path", f.getPath()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 JSONObject options = new JSONObject(json);
                 String id = options.optString("sampleId", "");
                 int cap = options.optInt("fps", 30);

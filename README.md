@@ -16,6 +16,18 @@ A launcher for playing Night-Runners (Prologue and Private Alpha) on the AYN Tho
 
 Something broke? In the app, open Setup, Help, Copy report, and paste it into a [new issue](https://github.com/benm0ra/runners-dual-screen/issues/new).
 
+## Back up progress
+
+Select the edition, quit the game, then go to **Setup → Saves**. Use **Back up now** to capture the current game folder. **Back up after play** is optional and runs on normal Exit. A crash or force-stop can skip it.
+
+**Export latest** opens Android’s file picker. Choose Google Drive if its provider is installed and signed in, or save the ZIP somewhere outside the app. Wait for uploads to finish. The ZIP contains game data and may include logs or identifiers. Keep it private. There is no automatic cloud upload.
+
+**Restore ZIP** reads an exported Runners archive. **Restore latest** uses the newest local copy. Restoring saves the previous nonempty folder first, so the latest copy can then be the progress you just replaced. Make a fresh backup before exporting the restored game. The app keeps five regular backups per edition plus pre-restore copies. Uninstalling removes them.
+
+The helper looks in the Wine user’s AppData/LocalLow/PLANET JEM SOFTWARE folder for the selected Unity product and checks for Easy Save files. Detection is based on the supplied Windows builds. Check progress in-game after restoring. Backups do not include other apps’ containers, the Windows registry, or game installation files.
+
+**Upgrading from 1.2 or earlier** — keep the old install until you have separately copied and verified its saves. Android isolates its private files from this build. This exporter can only back up progress in its own container.
+
 ## Auto Tune (beta)
 
 In Speed, enable the FPS counter, disable frame generation and select **Test and launch**. Start driving promptly. The first 30 seconds of detected window updates are warmup. The next 60 seconds count updates and when available, intervals longer than 1.5 times the target frame duration. Pauses over three seconds restart warmup. Uncapped runs use 30 as the target.

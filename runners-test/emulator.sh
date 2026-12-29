@@ -4,6 +4,12 @@
 P=com.thorgarage.runners; O=emulator-out; DATA=/data/data/$P; GAME=/sdcard/RunnersDualScreen/games/alpha; mkdir -p $O
 say() { echo "== $*"; }
 crashed() { adb logcat -d > $O/log.txt; if grep -A25 "FATAL EXCEPTION" $O/log.txt | grep -q "$P"; then grep -A25 "FATAL EXCEPTION" $O/log.txt; exit 1; fi; }
+# Exercise the real Linux filesystem semantics before testing the APK.
+CHECKS=$(mktemp -d) || exit 1
+SRC=app/src/main/java/com/thorgarage/launcher
+javac -d "$CHECKS" "$SRC/FrameSample.java" "$SRC/SaveVault.java" runners-test/FrameTest.java runners-test/SaveVaultTest.java || exit 1
+java -cp "$CHECKS" com.thorgarage.launcher.FrameTest || exit 1
+java -cp "$CHECKS" com.thorgarage.launcher.SaveVaultTest || exit 1
 adb shell wm size 1920x1080; adb shell wm density 400
 adb shell settings put global overlay_display_devices 1240x1080/400
 adb install -g Runners-Dual-Screen.apk || exit 1

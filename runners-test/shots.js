@@ -3,6 +3,14 @@ const mock=(o)=>{window.__o=Object.assign({alpha:true,prologue:true,winlator:tru
  let data=o.seed||localStorage.d||"{}";const o2=window.__o;
  const b=on=>({path:on?"/x/a.exe":"",ok:on,ours:true,unity:"2021.3.16f1",backend:"Mono"});
  window.Native={getData:()=>data,setData:d=>{data=localStorage.d=d},setEditing(){},state:()=>JSON.stringify({itch:o2.itch||{user:"",checked:0,alpha:{},prologue:{}},builds:{alpha:b(o2.alpha),prologue:b(o2.prologue)},battery:{level:78,temp:o2.temp||36.4,charging:false},engine:o2.engine||{ready:true,progress:-1,error:""},newsAt:Date.now(),storage:o2.storage,track:o2.track||"",displays:2,phoneClosed:!!o2.phoneClosed,busy:false}),
+ saves:k=>JSON.stringify((o2.vault||{})[k]||{}),
+ saveAction(k,a){
+   const vault=o2.vault||(o2.vault={}), v=vault[k]||(vault[k]={});
+   (o2.saveCalls||(o2.saveCalls=[])).push([k,a]);
+   if(a==='backup'){v.latest='test.zip';v.time=Date.now()}
+   if(a==='enable'||a==='disable')v.auto=a==='enable';
+   setTimeout(()=>onNative('saves',o2.response||''),15);
+ },
  list:(p,m)=>m==='audio'?JSON.stringify({name:'Download',path:'/d',empty:false,items:[{name:'beat.mp3',path:'/d/beat.mp3',dir:false}]}):JSON.stringify({name:"Download",path:"/d",empty:false,items:[{name:"Up one folder",path:"/",dir:true},{name:"NIGHT-RUNNERS PRIVATE ALPHA v2.83.zip",path:"/d/a.zip",dir:false},{name:"Screenshots",path:"/d/s",dir:true}]}),
  inspect:()=>JSON.stringify({kind:"alpha"}),importBuild(p,k){o2.imp=k},cancelImport(){},launch(k,s){o2.launched.push([k,JSON.parse(s)]);return ""},report:()=>"r",copy(t){o2.clip=t},paste:()=>o2.clip||"",remove(k){o2[k]=false},close(){o2.closed=1},askStorage(){},setUpEngine(){o2.setup=1},engineSettings(){},installDriver:()=>'Turnip_v27_R3',music(v){o2.music=v},itchConnect(){o2.itch={user:'jess',checked:Date.now(),alpha:{name:'NIGHT-RUNNERS PRIVATE ALPHA v3.3.12.zip',date:'2026-12-20T10:00:00Z',size:7.4e9,available:true,update:true,same:false,note:''},prologue:{note:'Not on this account.'}};setTimeout(()=>onNative('itch',''),50)},itchCheck(){},itchDisconnect(){o2.itch=null},itchDownload(k){o2.dl=k},news:()=>JSON.stringify(o2.nonews?[]:[{from:'Kickstarter',title:'Night-Runners Private Alpha v3.4.x Update Log + Dev Update',date:'2026-12-28T15:10:00Z',text:'Sample text for the layout test.',url:'https://www.kickstarter.com/projects/night-runners/night-runners/posts/4896463'},{from:'Kickstarter',title:'Night-Runners Private Alpha v3.3.x Update Log + Dev Update',date:'2026-11-30T15:10:00Z',text:'',url:'https://www.kickstarter.com/projects/night-runners/night-runners/posts/4874754'}]),newsFetch(){},newsOpen(u){o2.post=u},companion(v,h){o2.phone=v;if(h)o2.phoneClosed=false},toMain(c){o2.cmd=c},hasMain:()=>true,setTrack(){o2.track='beat.mp3';return ''},open(w){o2.link=w}};};
 (async()=>{const br=await chromium.launch();const out=process.argv[2];const errs=[];let n=0;const ok=(c,m)=>{if(!c)throw Error("FAIL "+m);n++;console.log("ok  "+m)};
@@ -50,7 +58,7 @@ const mock=(o)=>{window.__o=Object.assign({alpha:true,prologue:true,winlator:tru
  p=await open(768,432,{seed:JSON.stringify({current:'prologue',run:{kind:'prologue',at:Date.now()-25*60000,asked:false,on:true,level:90,hot:41,seen:Date.now()-30000}})});ok(/how did it run/i.test(await p.innerText('.sheet'))&&await p.evaluate(()=>D.log[0].mins)===25,'a run is logged after the engine restarts the app');
  // design review fixes
  p=await open(768,432);await p.click('[data-tab=setup]');await p.click('[data-part=screens]');await p.evaluate(()=>{__o.phoneClosed=true;onNative('phoneClosed',null)});ok(await p.getAttribute('[data-sw=dash]','aria-checked')==='false','closing the phone turns its switch off');await p.click('[data-sw=dash]');ok(await p.evaluate(()=>__o.phone===true&&D.dash)&&await p.getAttribute('[data-sw=dash]','aria-checked')==='true','the switch brings the phone back');
- for(const t of['game','screens','help']){await p.click('[data-part='+t+']');const miss=await p.evaluate(()=>{const seen=new Set,q=[$('.go')];while(q.length){const e=q.pop();if(seen.has(e))continue;seen.add(e);for(const d of['up','down','left','right']){e.focus();nav(d);const x=document.activeElement;if(!seen.has(x))q.push(x)}}return focusables().filter(e=>!seen.has(e)).map(e=>e.innerText)});ok(!miss.length,'controller reaches everything in Setup, '+t+' '+miss);await p.evaluate(()=>{document.body.classList.remove('pad');document.activeElement.blur()});await p.waitForTimeout(t==='game'?2300:0);await p.screenshot({path:out+'/setup-'+t+'.png'});}
+ for(const t of['game','saves','screens','help']){await p.click('[data-part='+t+']');const miss=await p.evaluate(()=>{const seen=new Set,q=[$('.go')];while(q.length){const e=q.pop();if(seen.has(e))continue;seen.add(e);for(const d of['up','down','left','right']){e.focus();nav(d);const x=document.activeElement;if(!seen.has(x))q.push(x)}}return focusables().filter(e=>!seen.has(e)).map(e=>e.innerText)});ok(!miss.length,'controller reaches everything in Setup, '+t+' '+miss);await p.evaluate(()=>{document.body.classList.remove('pad');document.activeElement.blur()});await p.waitForTimeout(t==='game'?2300:0);await p.screenshot({path:out+'/setup-'+t+'.png'});}
  p=await open(768,432);await p.click('[data-tab=picture]');await p.click('[data-val="960x540"]');await p.click('[data-tab=profiles]');await p.click('[data-prof="0"]');ok(await p.evaluate(()=>tune().fps===30&&tune().sharpen),'profile replaces a custom tune');await p.screenshot({path:out+'/custom.png'});await p.click('[data-prof=c]');ok(await p.evaluate(()=>tune().resolution==='960x540'&&!tune().sharpen&&profileName(tune(),D.saved)==='Custom'),'custom tune comes back');
  await p.click('[data-tab=speed]');ok(!(await p.isVisible('[data-sw=threads]')),'experimental options start folded');await p.click('.fold');ok(await p.isVisible('[data-sw=threads]'),'experimental options open');await p.waitForTimeout(100);await p.screenshot({path:out+'/experimental.png'});
  p=await open(768,432,{alpha:false,prologue:false,storage:false});await p.screenshot({path:out+'/start1.png'});ok(/Allow file access/i.test(await p.innerText('.go'))&&await p.locator('.car.dark').count()===1,'first launch starts with file access and a dark car');await p.evaluate(()=>{__o.storage=true;onNative('resume',null)});await p.screenshot({path:out+'/start2.png'});ok(/Bring in/i.test(await p.innerText('.steps .now')),'then asks for the game');await p.evaluate(()=>{__o.alpha=true;onNative('imported','alpha')});ok(await p.locator('.car.dark').count()===0&&await p.isVisible('[data-prof="1"]'),'importing lights the car and shows the tunes');
@@ -73,4 +81,26 @@ const mock=(o)=>{window.__o=Object.assign({alpha:true,prologue:true,winlator:tru
  ok(await p.evaluate(()=>JSON.parse(Native.getData()).tunes.alpha.resolution==='960x540'),'test changes one resolution step');
  await p.click('[data-act=undoTest]');
  ok(await p.evaluate(()=>JSON.parse(Native.getData()).tunes.alpha.resolution==='1280x720'),'restore previous resolution');
+ p=await open(768,432,{seed:JSON.stringify({current:'prologue'}),response:'Backup saved'});
+ await p.click('[data-tab=setup]');await p.click('[data-part=saves]');
+ ok(/Prologue saves/i.test(await p.innerText('#panel'))&&!await p.locator('[data-save=restore]').count(),'empty backups show the selected game without restore latest');
+ await p.click('[data-save=backup]');await p.waitForSelector('.sheet [data-s="0"]');
+ ok((await p.innerText('.sheet')).includes('Backup saved')&&await p.isVisible('[data-save=export]'),'backup success exposes export');
+ await p.click('.sheet [data-s="0"]');await p.evaluate(()=>{__o.response=""});
+ await p.click('[data-sw=autoBackup]');await p.waitForSelector('[data-sw=autoBackup][aria-checked=true]');
+ await p.click('[data-save=export]');await p.waitForSelector('.sheet',{state:'hidden'});
+ ok(await p.evaluate(()=>JSON.stringify(__o.saveCalls)===JSON.stringify([['prologue','backup'],['prologue','enable'],['prologue','export']])),'local backup, auto setting and export target Prologue');
+ await p.screenshot({path:out+'/saves.png'});
+ for(const action of ['restore','import']){
+   await p.click('[data-save='+action+']');
+   ok(/overwrites your current Prologue/i.test(await p.innerText('.sheet'))&&await p.evaluate(()=>document.activeElement.innerText.toLowerCase()==='cancel'),'safe default for '+action);
+   await p.click('.sheet [data-s="0"]');
+ }
+ ok(await p.evaluate(()=>__o.saveCalls.length===3),'cancel never touches game saves');
+ await p.click('[data-save=restore]');await p.click('.sheet [data-s="1"]');await p.waitForSelector('.sheet',{state:'hidden'});
+ await p.evaluate(()=>{__o.response='Archive belongs to another edition'});
+ await p.click('[data-save=import]');await p.click('.sheet [data-s="1"]');await p.waitForSelector('.sheet [data-s="0"]');
+ ok(/another edition/.test(await p.innerText('.sheet'))&&await p.evaluate(()=>__o.saveCalls.slice(3).map(c=>c[1]).join(',')==='restore,import'),'confirmed restore and picker failures are reported');
+ await p.click('.sheet [data-s="0"]');await p.evaluate(()=>{N.playing=true;render()});
+ ok(!await p.locator('[data-save]').count(),'no save actions during gameplay');
  ok(!errs.length,'no script errors '+errs);console.log(n+' passed');await br.close()})().catch(e=>{console.error(e);process.exit(1)});

@@ -994,6 +994,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     break;
                 }
             }
+            com.thorgarage.launcher.SaveBridge.onGameExit(this, container, getIntent().getStringExtra("runnersEdition"));
             if (shortcut != null && GameSaveManager.shouldAutoBackup(this, shortcut)) {
                 GameSaveManager.BackupResult saveResult = GameSaveManager.backup(shortcut, true);
                 if (saveResult.ok) {

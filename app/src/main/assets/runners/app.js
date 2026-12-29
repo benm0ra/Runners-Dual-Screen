@@ -129,7 +129,7 @@ const PAGES = {
   },
   setup() {
     const p = setupPart();
-    return `<div class="seg parts" role="group" aria-label="Setup sections">${[["game", "Game"], ["screens", "Screens, music"], ["help", "Help"]].map(([k, l]) => `<button data-part="${k}" aria-pressed="${p === k}">${l}</button>`).join("")}</div>` + SETUP[p]();
+    return `<div class="seg parts" role="group" aria-label="Setup sections">${[["game", "Game"], ["saves", "Saves"], ["screens", "Screens, music"], ["help", "Help"]].map(([k, l]) => `<button data-part="${k}" aria-pressed="${p === k}">${l}</button>`).join("")}</div>` + SETUP[p]();
   }
 };
 /* After a bad run, Setup opens on Help. */
@@ -143,6 +143,19 @@ const SETUP = {
       <div class="row">${N.itch[D.current].update ? `<button class="btn main" data-act="download">Update ${TITLE[D.current]}</button>` : ""}<button class="btn" data-act="import">Import a build</button>${b.path ? `<button class="btn" data-act="remove">Remove ${TITLE[D.current]}</button>` : ""}</div></div>
       <div class="step"><h3>itch.io</h3>${N.itch.user ? `<p class="note">Connected as ${esc(N.itch.user)}. ${esc(itchLine())}</p><div class="row">${N.itch[D.current].available && !N.itch[D.current].update ? `<button class="btn" data-act="download">Download ${TITLE[D.current]}</button>` : ""}<button class="btn" data-act="check">Check for updates</button><button class="btn" data-act="disconnect">Disconnect</button></div>`
         : `<p class="note">Connect your account to download builds and get updates here.</p><div class="row"><button class="btn" data-act="connect">Connect itch.io</button></div>`}</div>`;
+  },
+  saves() {
+    const state = JSON.parse(Native.saves(D.current));
+    const title = `<h3>${TITLE[D.current]} saves</h3>`;
+    if (running() || N.playing || N.busy || state.busy)
+      return `<div class="step">${title}<p class="note">${running() || N.playing ? "Quit the game to manage saves." : "Wait for the current task to finish."}</p></div>`;
+    const date = state.time ? new Date(state.time).toLocaleString() : state.latest;
+    return `<div class="step">${title}<p class="note">${state.latest ? "Last backup on this Thor · " + esc(date) + (state.latest.endsWith("-before-restore.zip") ? " · Before restore" : "") : "No local backup yet."}</p>
+      <div class="row"><button class="btn main" data-save="backup">Back up now</button>${state.latest ? '<button class="btn" data-save="restore">Restore latest</button>' : ""}</div></div>` +
+      sw("autoBackup", "Back up after play", "Save a local copy when you use Exit in " + TITLE[D.current] + ".", state.auto) +
+      (state.autoNote ? `<p class="note">${esc(state.autoNote)}</p>` : "") +
+      `<div class="step"><h3>Transfer a save</h3><p class="note">Back up now to export current progress. Choose a folder or Google Drive in the Android file picker. Export before uninstalling or you'll lose local backups.</p>
+      <div class="row">${state.latest ? '<button class="btn" data-save="export">Export latest</button>' : ""}<button class="btn" data-save="import">Restore ZIP</button></div></div>`;
   },
   screens() {
     return (N.displays > 1 ? sw("dash", "Phone on the other screen", "Launch, switch tunes, read news, see your run log and keep notes there.", D.dash && !N.phoneClosed) + sw("swap", "Swap screens", "Plays the game on the phone's screen and moves the phone to the main one.", D.swap) : "") +
@@ -172,6 +185,21 @@ function connect() {
   };
 }
 function working(t) { sheet(`<h2>${esc(t)}</h2><p class="note">This takes a few seconds.</p>`, null); }
+
+function manageSave(action) {
+  const kind = D.current;
+  const restore = action === "restore" || action === "import";
+  const startAction = () => {
+    const state = JSON.parse(Native.saves(kind));
+    if (N.playing || running() || N.busy || state.busy) return refresh();
+    working(restore ? "Restoring saves" : action === "export" ? "Exporting backup" : action === "backup" ? "Backing up saves" : "Updating backups");
+    Native.saveAction(kind, action);
+  };
+  if (!restore) return startAction();
+  const source = action === "restore" ? "your latest local backup" : "the ZIP you select";
+  choose("Replace " + TITLE[kind] + " saves?", "This overwrites your current " + TITLE[kind] + " progress with " + source + ".",
+    ["Cancel", action === "restore" ? "Replace saves" : "Choose ZIP and restore"], i => { if (i === 1) startAction(); });
+}
 
 function render() {
   document.body.classList.toggle("lcdon", isDash || dashHere);
@@ -557,6 +585,8 @@ document.addEventListener("click", e => {
   if (d.part) { part = d.part; $(".body").scrollTop = 0; return render(); }
   if (d.prof) { Object.assign(tune(), d.prof === "c" ? kept() : (d.mine ? D.saved : PROFILES)[+d.prof].set); return changed(); }
   if (d.key) { tune()[d.key] = d.key === "fps" ? +d.val : d.val; return changed(); }
+  if (d.save) return manageSave(d.save);
+  if (d.sw === "autoBackup") return manageSave(b.getAttribute("aria-checked") === "true" ? "disable" : "enable");
   if (d.sw === "music" && !N.track) return ACT.track();
   if (d.sw === "music") { D.music = !D.music; save(); return render(); }
   if (d.sw === "dash") { D.dash = !(D.dash && !N.phoneClosed); save(); Native.companion(D.dash, true); N.phoneClosed = false; return render(); }
@@ -637,6 +667,7 @@ window.onNative = (type, data) => {
     return;
   }
   if (type === "itch") { shut(); refresh(); return data ? tell("itch.io", data) : toast(N.itch.alpha.update || N.itch.prologue.update ? "Update ready" : "itch.io is up to date"); }
+  if (type === "saves") { shut(); refresh(); if (data) tell("Game saves", data); return; }
   if (type === "news") { N = JSON.parse(Native.state()); if (!layer.classList.contains("open") && !dashHere) render(); if (data && tab === "news") toast(data); return; }
   if (type === "itchQuiet") { if (!layer.classList.contains("open")) refresh(); return; }
   if (type === "imported") { importing = null; shut(); D.current = data; save(); render.build = "none"; refresh(); return toast(TITLE[data] + " imported"); }
