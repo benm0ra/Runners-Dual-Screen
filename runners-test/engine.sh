@@ -57,12 +57,15 @@ G
   chown -R 1000:1000 /srv; chmod 1777 $R/usr/tmp; find $R/home -name Player.log -delete
   docker exec -d -u 1000 thor /system/bin/sh -c "/system/bin/sh /data/data/com.winlator.cmod/go.sh > /data/data/com.winlator.cmod/out.txt 2>&1; echo exit \$? >> /data/data/com.winlator.cmod/out.txt"
   local c=0 r="NOTHING DRAWN"; for i in $(seq 1 ${WAIT:-60}); do sleep 4; DISPLAY=:7 import -window root $W/$1.png 2>/dev/null; c=$(identify -format %k $W/$1.png); [ "$c" -gt 40 ] && { r="PICTURE after $((i*4))s"; sleep 12; DISPLAY=:7 import -window root $W/$1.png; break; }; done
-  echo "=== $1: $r, $c colours"; tesseract $W/$1.png - 2>/dev/null | grep -v '^\s*$' | head -8
+  echo "=== $1: $r, $c colours"; convert $W/$1.png -resize 200% $W/big.png; tesseract $W/big.png - 2>/dev/null | grep -v '^\s*$' | head -8
   DISPLAY=:7 xwininfo -root -tree 2>/dev/null | grep '"' | grep -v "IME" | head -5
   grep -v "_r_debug" /srv/com.winlator.cmod/out.txt | grep -iE "err:|info:|warn:|exception|fault|exit|cannot" | awk '!s[$0]++' | cut -c1-230 | head -${LINES_OUT:-45}
   grep -aoE 'Loaded L"[^"]*"' /srv/com.winlator.cmod/out.txt | grep -iE "d3d|dxgi|vulkan|UnityPlayer|GameAssembly|mono" | awk '!s[$0]++' | head -14
   P=$(find $R/home -name Player.log | head -1); [ -n "$P" ] && { echo "--- Player.log"; head -45 "$P" | cut -c1-200; } || echo "--- no Player.log"
   docker rm -f thor >/dev/null
 }
-play balanced "" ""
+# the same overrides the app writes to the registry (WineUtils)
+OV='export WINEDLLOVERRIDES="d3d8,d3d9,d3d10,d3d10_1,d3d10core,d3d11,d3d12,d3d12core,dxgi=n,b"'
+WAIT=75 play balanced "$OV" ""
+tail -25 /srv/com.winlator.cmod/out.txt | cut -c1-220
 exit 0
