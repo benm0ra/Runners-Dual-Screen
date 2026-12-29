@@ -1,0 +1,635 @@
+package com.thorgarage.launcher;
+
+import android.Manifest;
+import android.app.ActivityOptions;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.hardware.display.DisplayManager;
+import android.net.Uri;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Display;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.FileReader;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+
+/** Shows the page in assets/ and gives it access to files, Winlator and the battery. */
+public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
+    static final String PAGE = "file:///android_asset/runners/index.html";
+
+    // Static so an import carries on if Android recreates the screen, for example when it moves between displays.
+    static volatile boolean busy, cancel;
+    static MainActivity live;
+    static DashActivity dash;
+    /** True from starting a game until the launcher is back in front. */
+    static volatile boolean playing;
+    /** The person closed the phone screen, so don't reopen it until the app is opened again. */
+    static volatile boolean phoneClosed;
+    static final Handler UI = new Handler(Looper.getMainLooper());
+
+    private WebView web;
+    private boolean ready;
+    private volatile boolean editing;
+
+    abstract String hash();
+
+    /** Only the launcher itself has music. */
+    void music(boolean on) {}
+    void trackChanged() {}
+    void typing(boolean on) {}
+    File track() { return new File(getFilesDir(), "menu-track"); }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        web = new WebView(this);
+        web.setBackgroundColor(0xFF0C100E);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setTextZoom(100);
+        web.addJavascriptInterface(new Bridge(), "Native");
+        web.setWebViewClient(new WebViewClient() {
+            @SuppressWarnings("deprecation")
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { return true; } // only our own page, ever
+            @Override public void onPageFinished(WebView v, String url) { ready = true; }
+        });
+        setContentView(web);
+        web.loadUrl(PAGE + hash());
+        web.requestFocus();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        send("resume", null);
+    }
+
+    @Override protected void onDestroy() {
+        ready = false;
+        web.destroy();
+        super.onDestroy();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    @Override public void onBackPressed() { if (ready) send("back", null); else finish(); }
+
+    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { send("resume", null); }
+
+    /** data is a String, JSONObject or null. */
+    void send(String type, Object data) {
+        if (!ready) return;
+        String arg = data == null ? "null" : data instanceof String ? JSONObject.quote((String) data) : data.toString();
+        web.evaluateJavascript("onNative(" + JSONObject.quote(type) + "," + arg + ")", null);
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        String k = null;
+        switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_UP: k = "up"; break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: k = "down"; break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: if (!editing) k = "left"; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: if (!editing) k = "right"; break;
+            case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_BUTTON_A: k = "a"; break;
+            case KeyEvent.KEYCODE_BUTTON_L1: k = "l1"; break;
+            case KeyEvent.KEYCODE_BUTTON_R1: k = "r1"; break;
+            case KeyEvent.KEYCODE_BUTTON_B:
+                if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) onBackPressed();
+                return true;
+            default: break;
+        }
+        if (k == null) return super.dispatchKeyEvent(e);
+        if (e.getAction() == KeyEvent.ACTION_DOWN && (k.length() > 2 || k.equals("up") || e.getRepeatCount() == 0)) send("pad", k);
+        return true;
+    }
+
+    // ---- facts about this device ---------------------------------------------
+
+    SharedPreferences prefs() { return getSharedPreferences("garage", MODE_PRIVATE); }
+
+    private static volatile boolean engineOk;
+    /** Remembers a yes, because checking reads the container folder and the page asks often. */
+    boolean engineReady() {
+        if (!engineOk) engineOk = Engine.progress < 0 && Engine.ready(this);
+        return engineOk;
+    }
+
+    boolean hasStorage() { return checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED; }
+
+    static File internal() { return Environment.getExternalStorageDirectory(); }
+    /** Versions before 0.4 used the old app name. Keep that folder if it exists, so imported games stay put. */
+    static File home() {
+        File old = new File(internal(), "ThorGarage");
+        return old.isDirectory() ? old : new File(internal(), "RunnersDualScreen");
+    }
+    static File managedDir(String kind) { return new File(new File(home(), "games"), kind); }
+    static boolean known(String kind) { return "alpha".equals(kind) || "prologue".equals(kind); }
+    static String title(String kind) { return kind.equals("alpha") ? "Private Alpha" : "Prologue"; }
+
+    File exeOf(String kind) {
+        String p = prefs().getString(kind + ".exePath", "");
+        return p.isEmpty() ? null : new File(p);
+    }
+
+    Display[] displays() { return ((DisplayManager) getSystemService(Context.DISPLAY_SERVICE)).getDisplays(); }
+    int here() { return getWindowManager().getDefaultDisplay().getDisplayId(); }
+
+    /** Cores that can clock higher than the slowest group, for example 3-7 on the Snapdragon 8 Gen 2. */
+    static String fastCores() {
+        int n = Runtime.getRuntime().availableProcessors();
+        long[] max = new long[n];
+        long low = Long.MAX_VALUE;
+        for (int i = 0; i < n; i++) {
+            BufferedReader r = null;
+            try {
+                r = new BufferedReader(new FileReader("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq"));
+                max[i] = Long.parseLong(r.readLine().trim());
+                low = Math.min(low, max[i]);
+            } catch (Exception e) { return n == 8 ? "3,4,5,6,7" : ""; }
+            finally { try { if (r != null) r.close(); } catch (IOException ignored) {} }
+        }
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < n; i++) if (max[i] > low) b.append(b.length() == 0 ? "" : ",").append(i);
+        return b.toString();
+    }
+
+    static Core.Settings settings(String json) throws JSONException {
+        JSONObject o = new JSONObject(json);
+        Core.Settings s = new Core.Settings();
+        s.driver = o.getString("driver");
+        s.resolution = o.getString("resolution");
+        s.fps = o.getInt("fps");
+        s.preset = o.getString("preset");
+        s.dxvk = o.getString("dxvk");
+        s.bigCores = o.getBoolean("bigCores");
+        s.fastMemory = o.getBoolean("fastMemory");
+        s.forceVulkan = o.getBoolean("forceVulkan");
+        s.hud = o.getBoolean("hud");
+        s.sharpen = o.getBoolean("sharpen");
+        s.frameGen = o.getBoolean("frameGen");
+        s.lowLatency = o.getBoolean("lowLatency");
+        s.extraArgs = o.getString("extraArgs");
+        return s;
+    }
+
+    static String readable(Exception e) {
+        String m = String.valueOf(e.getMessage());
+        if (e instanceof java.util.zip.ZipException || m.toLowerCase(Locale.ROOT).contains("compression method"))
+            return "The zip is damaged, incomplete, or uses a format Android can't read. Download it again, or extract it yourself and import the folder. (" + m + ")";
+        return m;
+    }
+
+    /** Reports to the page at most five times a second. */
+    static Core.Progress progress(final String what) {
+        return new Core.Progress() {
+            long last = 0;
+            public boolean at(long done, long total) {
+                long now = System.currentTimeMillis();
+                if (now - last > 200) {
+                    last = now;
+                    try { post("progress", new JSONObject().put("done", done).put("total", total).put("what", what)); } catch (JSONException ignored) {}
+                }
+                return !cancel;
+            }
+        };
+    }
+
+    static Core.Game unpack(File zip, String kind) throws IOException {
+        long need = Core.unpackedSize(zip) + 200L * 1024 * 1024, free = internal().getUsableSpace();
+        if (free < need) throw new IOException(String.format(Locale.US, "Unpacking needs %.1f GB and you have %.1f GB free.", need / 1e9, free / 1e9));
+        File parent = managedDir(kind).getParentFile();
+        if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("Couldn't create " + parent);
+        new File(home(), ".nomedia").createNewFile(); // keeps game textures out of the gallery
+        return Core.install(zip, managedDir(kind), progress("Unpacking"));
+    }
+
+    /** signature says which itch.io upload this is, or "" when we can't know. */
+    static void remember(SharedPreferences prefs, String kind, Core.Game g, String signature) throws IOException {
+        if (g == null) throw new IOException("The game disappeared while importing. Try again.");
+        prefs.edit().putString(kind + ".exePath", new File(g.dir, g.exe).getPath()).putString(kind + ".upload", signature)
+            .putString(kind + ".unity", g.unity).putString(kind + ".backend", g.backend).apply();
+    }
+
+    JSONObject itchState() throws JSONException {
+        SharedPreferences p = prefs();
+        JSONObject o = new JSONObject().put("user", p.getString("itch.user", "")).put("checked", p.getLong("itch.checked", 0));
+        for (String k : new String[]{"alpha", "prologue"}) {
+            String latest = p.getString(k + ".latest", ""), have = p.getString(k + ".upload", "");
+            o.put(k, new JSONObject().put("name", p.getString(k + ".latestName", "")).put("date", p.getString(k + ".latestDate", ""))
+                .put("size", p.getLong(k + ".latestSize", 0)).put("note", p.getString(k + ".latestNote", ""))
+                .put("available", !latest.isEmpty()).put("same", !latest.isEmpty() && latest.equals(have))
+                .put("update", !latest.isEmpty() && !have.isEmpty() && !latest.equals(have)));
+        }
+        return o;
+    }
+
+    static void store(SharedPreferences p, String kind, Itch.Upload u) {
+        p.edit().putString(kind + ".latest", u.signature()).putString(kind + ".latestName", u.name).putString(kind + ".latestDate", u.date)
+            .putLong(kind + ".latestSize", u.size).putString(kind + ".latestNote", "").apply();
+    }
+
+    /** Asks itch.io about both builds. Returns an error for problems that affect both, such as no internet. */
+    static String check(SharedPreferences p, String key) {
+        Itch itch = new Itch(key);
+        try {
+            for (String k : new String[]{"alpha", "prologue"}) {
+                try { store(p, k, itch.latest(k)); }
+                catch (Itch.NoAccess e) { p.edit().putString(k + ".latest", "").putString(k + ".latestNote", e.getMessage()).apply(); }
+            }
+            p.edit().putLong("itch.checked", System.currentTimeMillis()).apply();
+            return "";
+        } catch (IOException e) { return network(e); }
+    }
+
+    static String network(IOException e) {
+        if (e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException || e instanceof java.net.SocketTimeoutException)
+            return "Couldn't reach itch.io. Check the internet connection.";
+        return readable(e);
+    }
+
+    /** Another screen's id, or -1 if this is the only one. */
+    int otherThan(int id) {
+        for (Display d : displays()) if (d.getDisplayId() != id) return d.getDisplayId();
+        return -1;
+    }
+
+    void openPhone(int display) {
+        if (display < 0) return;
+        // The phone is a bonus: if this device refuses it, everything else still works.
+        try { startActivity(new Intent(this, DashActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), on(display)); } catch (Exception ignored) {}
+    }
+
+    private static Bundle on(int display) {
+        ActivityOptions o = ActivityOptions.makeBasic();
+        // Added in Android 8; called by name because this is compiled against an older SDK.
+        try { ActivityOptions.class.getMethod("setLaunchDisplayId", int.class).invoke(o, display); } catch (Exception ignored) {}
+        return o.toBundle();
+    }
+
+    // ---- what the page can call (runs on a background thread) --------------------
+
+    final class Bridge {
+        @JavascriptInterface public String getData() { return prefs().getString("data", "{}"); }
+        /** Saves, and tells the other screen so both always show the same thing. */
+        @JavascriptInterface public void setData(String json) {
+            prefs().edit().putString("data", json).apply();
+            UI.post(new Runnable() { public void run() {
+                Screen other = Screen.this == live ? dash : live;
+                if (other != null) other.send("sync", null);
+            } });
+        }
+        @JavascriptInterface public void setEditing(final boolean on) {
+            editing = on;
+            runOnUiThread(new Runnable() { public void run() { typing(on); } });
+        }
+
+        /** Opens or closes the phone on whichever screen the launcher isn't using. */
+        @JavascriptInterface public void companion(final boolean on) {
+            runOnUiThread(new Runnable() { public void run() {
+                if (!on) { if (dash != null) dash.finish(); return; }
+                if (dash == null && !phoneClosed) openPhone(otherThan(here()));
+            } });
+        }
+
+        /** Lets the phone press a button on the launcher. */
+        @JavascriptInterface public void toMain(final String command) {
+            UI.post(new Runnable() { public void run() { if (live != null) live.send("cmd", command); } });
+        }
+        @JavascriptInterface public boolean hasMain() { return live != null; }
+
+        @JavascriptInterface public String state() throws JSONException {
+            JSONObject o = new JSONObject(), builds = new JSONObject();
+            for (String k : new String[]{"alpha", "prologue"}) {
+                File exe = exeOf(k);
+                builds.put(k, new JSONObject().put("path", exe == null ? "" : exe.getPath())
+                    .put("ok", exe != null && exe.isFile())
+                    .put("ours", exe != null && exe.getPath().startsWith(managedDir(k).getPath() + "/"))
+                    .put("unity", prefs().getString(k + ".unity", "unknown"))
+                    .put("backend", prefs().getString(k + ".backend", "unknown")));
+            }
+            Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            JSONObject bat = new JSONObject().put("level", 0).put("temp", 0).put("charging", false);
+            if (b != null) bat.put("level", b.getIntExtra("level", 0) * 100 / Math.max(1, b.getIntExtra("scale", 100)))
+                .put("temp", b.getIntExtra("temperature", 0) / 10.0)
+                .put("charging", b.getIntExtra("plugged", 0) != 0);
+            return o.put("builds", builds).put("battery", bat).put("playing", playing).put("engine", new JSONObject().put("ready", engineReady()).put("progress", Engine.progress).put("error", Engine.error))
+                .put("storage", hasStorage()).put("displays", displays().length).put("busy", busy).put("itch", itchState()).put("newsAt", prefs().getLong("news.at", 0))
+                .put("track", track().isFile() ? prefs().getString("track", "Your track") : getResources().getIdentifier("menu", "raw", getPackageName()) != 0 ? "Built-in beat" : "").toString();
+        }
+
+        @JavascriptInterface public void askStorage() {
+            runOnUiThread(new Runnable() { public void run() {
+                String[] p = {Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE};
+                boolean asked = prefs().getBoolean("askedStorage", false);
+                if (!asked || shouldShowRequestPermissionRationale(p[0])) {
+                    prefs().edit().putBoolean("askedStorage", true).apply();
+                    requestPermissions(p, 1);
+                } else startActivity(new Intent("android.settings.APPLICATION_DETAILS_SETTINGS", Uri.parse("package:" + getPackageName())));
+            } });
+        }
+
+        @JavascriptInterface public String list(String path, String mode) throws JSONException {
+            File dir = path.isEmpty() ? Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) : new File(path);
+            if (!dir.isDirectory()) dir = internal();
+            boolean zips = mode.equals("zip") || mode.equals("driver");
+            String wanted = zips ? ".*\\.zip" : mode.equals("audio") ? ".*\\.(mp3|m4a|ogg|flac|wav)" : null;
+            JSONArray items = new JSONArray();
+            File up = dir.getParentFile();
+            if (up != null && up.canRead() && !dir.equals(internal())) items.put(entry("Up one folder", up, true));
+            if (zips) for (File ext : getExternalFilesDirs(null)) {
+                int cut = ext == null ? -1 : ext.getPath().indexOf("/Android/");
+                if (cut < 0) continue;
+                File card = new File(ext.getPath().substring(0, cut));
+                if (!card.equals(internal()) && !card.equals(dir)) items.put(entry("microSD card", card, true));
+            }
+            List<File> found = new ArrayList<File>();
+            File[] all = dir.listFiles();
+            if (all != null) for (File f : all)
+                if (!f.isHidden() && (f.isDirectory() || wanted != null && f.getName().toLowerCase(Locale.ROOT).matches(wanted))) found.add(f);
+            Collections.sort(found, new Comparator<File>() { public int compare(File a, File b) {
+                if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? 1 : -1; // zips first
+                return a.getName().compareToIgnoreCase(b.getName());
+            } });
+            for (File f : found) items.put(entry(f.getName(), f, f.isDirectory()));
+            return new JSONObject().put("name", dir.equals(internal()) ? "Internal storage" : dir.getName())
+                .put("path", dir.getPath()).put("empty", found.isEmpty()).put("items", items).toString();
+        }
+
+        private JSONObject entry(String name, File f, boolean dir) throws JSONException {
+            return new JSONObject().put("name", name).put("path", f.getPath()).put("dir", dir);
+        }
+
+        @JavascriptInterface public String inspect(String path, boolean zip) throws JSONException {
+            JSONObject o = new JSONObject();
+            File f = new File(path);
+            try {
+                if (zip) {
+                    o.put("kind", Core.kindOfZip(f));
+                    long need = Core.unpackedSize(f), free = internal().getUsableSpace();
+                    if (free < need + 200L * 1024 * 1024)
+                        o.put("error", String.format(Locale.US, "This build needs %.1f GB and you have %.1f GB free.", need / 1e9, free / 1e9));
+                    return o.toString();
+                }
+                Core.Game g = Core.findGame(f);
+                if (g == null) return o.put("error", "Pick the folder that holds the Night-Runners .exe and its _Data folder.").toString();
+                String exe = new File(g.dir, g.exe).getPath();
+                if (!exe.startsWith(internal().getPath() + "/")) o.put("error", "Move the folder to internal storage first. Winlator can't reach the microSD card by default.");
+                else if (!Core.pathIsLaunchable(exe)) o.put("error", "Rename the folder first. Winlator can't open a path with brackets, quotes or symbols like & in it.");
+                return o.put("kind", Core.kindOf(g.exe)).toString();
+            } catch (Exception e) { return o.put("error", readable(e)).toString(); }
+        }
+
+        @JavascriptInterface public void importBuild(final String path, final String kind, final boolean zip) {
+            if (busy || !known(kind)) return;
+            busy = true;
+            cancel = false;
+            final SharedPreferences prefs = prefs();
+            new Thread(new Runnable() { public void run() {
+                String error = null;
+                boolean stopped = false;
+                try {
+                    Core.Game g;
+                    if (zip) g = unpack(new File(path), kind); else g = Core.findGame(new File(path));
+                    remember(prefs, kind, g, "");
+                } catch (Core.Cancelled e) { stopped = true; }
+                catch (Exception e) { error = readable(e); }
+                busy = false;
+                if (stopped || error != null) post("importError", error); else post("imported", kind);
+            } }).start();
+            runOnUiThread(new Runnable() { public void run() { if (live != null) live.keepAwake(); } });
+        }
+
+        @JavascriptInterface public void cancelImport() { cancel = true; }
+
+        @JavascriptInterface public void remove(final String kind) {
+            if (busy || !known(kind)) return;
+            File exe = exeOf(kind);
+            prefs().edit().remove(kind + ".exePath").apply();
+            if (exe == null || !exe.getPath().startsWith(managedDir(kind).getPath() + "/")) return;
+            busy = true; // blocks a new import until the old files are gone
+            new Thread(new Runnable() { public void run() {
+                try { Core.delete(managedDir(kind)); } finally { busy = false; post("resume", null); }
+            } }).start();
+        }
+
+        private String shortcut(String kind, Core.Settings s, int container) {
+            return Core.shortcut("Night-Runners " + title(kind), exeOf(kind), container, s, fastCores());
+        }
+
+        /** Returns "" when started, "dash" when this screen should become the dashboard, or an error to show. */
+        @JavascriptInterface public String launch(String kind, String json, boolean wantDash, boolean swap) {
+            try {
+                File exe = known(kind) ? exeOf(kind) : null;
+                if (exe == null || !exe.isFile()) return "The game files are missing. Import the build again.";
+                int container = Engine.container(Screen.this);
+                if (container == 0) return "Setup hasn't finished yet.";
+                Core.Settings s = settings(json);
+                Core.setThreads(exe, new JSONObject(json).optBoolean("threads"));
+                File dir = new File(home(), "launch");
+                if (!dir.isDirectory() && !dir.mkdirs()) return "Couldn't create " + dir;
+                File f = new File(dir, "Night-Runners " + title(kind) + ".desktop");
+                FileOutputStream out = new FileOutputStream(f);
+                try { out.write(shortcut(kind, s, container).getBytes("UTF-8")); } finally { out.close(); }
+
+                Intent game = new Intent(Screen.this, com.winlator.cmod.XServerDisplayActivity.class)
+                    .putExtra("container_id", container).putExtra("shortcut_path", f.getPath()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                CarFeed.start();
+                playing = true;
+                int second = otherThan(Display.DEFAULT_DISPLAY);
+                if (second < 0) { startActivity(game); return ""; }
+                int target = swap ? second : Display.DEFAULT_DISPLAY;
+                boolean covered = here() == target;
+                if (wantDash && covered && dash == null) openPhone(otherThan(target));
+                startActivity(game, on(target)); // last, so the game has the controls
+                return wantDash && !covered ? "dash" : "";
+            } catch (Exception e) { return String.valueOf(e.getMessage()); }
+        }
+
+        @JavascriptInterface public String report(String kind, String json) {
+            int container = Engine.container(Screen.this);
+            String r = "Runners Dual Screen 1.0\nDevice: " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE
+                + "\nEngine: " + (Engine.ready(Screen.this) ? "ready" : "not ready " + Engine.error) + "\nScreens: " + displays().length + "\nBuild: " + title(kind)
+                + "\nUnity: " + prefs().getString(kind + ".unity", "unknown") + " " + prefs().getString(kind + ".backend", "unknown") + "\nTune: " + json + "\n\n";
+            try { return r + (exeOf(kind) == null ? "Not imported" : shortcut(kind, settings(json), container)); }
+            catch (Exception e) { return r + e; }
+        }
+
+        @JavascriptInterface public void copy(final String text) {
+            runOnUiThread(new Runnable() { public void run() {
+                ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Runners Dual Screen", text));
+            } });
+        }
+
+        @JavascriptInterface public String paste() {
+            ClipData c = ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).getPrimaryClip();
+            return c == null || c.getItemCount() == 0 ? "" : String.valueOf(c.getItemAt(0).coerceToText(Screen.this));
+        }
+
+        @JavascriptInterface public void setUpEngine() {
+            runOnUiThread(new Runnable() { public void run() {
+                if (live != null) Engine.setUp(live, new Runnable() { public void run() { post("engine", null); } });
+            } });
+        }
+        /** Winlator's own screens, for touch controls and other advanced options. */
+        @JavascriptInterface public void engineSettings() { startActivity(new Intent(Screen.this, com.winlator.cmod.MainActivity.class)); }
+        @JavascriptInterface public String installDriver(String zip) { return Engine.installDriver(Screen.this, new File(zip)); }
+
+        /** Copies the song into the app, so it keeps working if the original is moved. Returns "" or an error. */
+        @JavascriptInterface public String setTrack(String path) {
+            File from = new File(path), to = track(), tmp = new File(getFilesDir(), "menu-track.new");
+            if (from.length() > 60L * 1024 * 1024) return "Pick a file under 60 MB.";
+            try {
+                java.io.FileInputStream in = new java.io.FileInputStream(from);
+                try {
+                    FileOutputStream out = new FileOutputStream(tmp);
+                    try { byte[] b = new byte[1 << 16]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); } finally { out.close(); }
+                } finally { in.close(); }
+                android.media.MediaPlayer test = android.media.MediaPlayer.create(Screen.this, Uri.fromFile(tmp));
+                if (test == null) { tmp.delete(); return "Android can't play this file. Try an MP3."; }
+                test.release();
+                if (!tmp.renameTo(to)) return "Couldn't save the track.";
+                prefs().edit().putString("track", from.getName()).apply();
+                runOnUiThread(new Runnable() { public void run() { trackChanged(); } });
+                return "";
+            } catch (IOException e) { tmp.delete(); return String.valueOf(e.getMessage()); }
+        }
+
+        @JavascriptInterface public void music(final boolean on) {
+            runOnUiThread(new Runnable() { public void run() { Screen.this.music(on); } });
+        }
+
+        @JavascriptInterface public String news() { return prefs().getString("news", "[]"); }
+        @JavascriptInterface public void newsOpen(String url) {
+            if (!News.allowed(url)) return;
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}
+        }
+        @JavascriptInterface public void newsFetch() {
+            final SharedPreferences p = prefs();
+            new Thread(new Runnable() { public void run() {
+                String error = "";
+                try { p.edit().putString("news", News.fetch().toString()).putLong("news.at", System.currentTimeMillis()).apply(); }
+                catch (Exception e) { error = "Couldn't load new posts. Check the internet connection."; }
+                post("news", error);
+            } }).start();
+        }
+
+        /** Reads the key from the clipboard here, so the page never holds it, then clears the clipboard. */
+        @JavascriptInterface public void itchConnect() {
+            final String key = paste().trim();
+            final SharedPreferences p = prefs();
+            if (!Itch.looksLikeKey(key)) { post("itch", "Copy the API key on itch.io first, then come back and tap Paste key."); return; }
+            new Thread(new Runnable() { public void run() {
+                String error;
+                try {
+                    String user = new Itch(key).username();
+                    Vault.save(p, key);
+                    p.edit().putString("itch.user", user).apply();
+                    copy("");
+                    error = check(p, key);
+                } catch (IOException e) { error = network(e); }
+                catch (Exception e) { error = "Couldn't store the key safely on this device."; }
+                post("itch", error);
+            } }).start();
+        }
+
+        @JavascriptInterface public void itchCheck(final boolean quiet) {
+            final SharedPreferences p = prefs();
+            new Thread(new Runnable() { public void run() {
+                String error = check(p, Vault.load(p));
+                post(quiet ? "itchQuiet" : "itch", error);
+            } }).start();
+        }
+
+        @JavascriptInterface public void itchDisconnect() {
+            SharedPreferences.Editor e = prefs().edit().remove("itch.user").remove("itch.key").remove("itch.iv").remove("itch.checked");
+            for (String k : new String[]{"alpha", "prologue"}) e.remove(k + ".latest").remove(k + ".latestNote");
+            e.apply();
+        }
+
+        @JavascriptInterface public void itchDownload(final String kind) {
+            if (busy || !known(kind)) return;
+            busy = true;
+            cancel = false;
+            final SharedPreferences p = prefs();
+            new Thread(new Runnable() { public void run() {
+                String error = null;
+                boolean stopped = false;
+                try {
+                    Itch itch = new Itch(Vault.load(p));
+                    Itch.Upload u = itch.latest(kind);
+                    store(p, kind, u);
+                    File dir = new File(home(), "downloads"), zip = new File(dir, kind + ".zip");
+                    if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Couldn't create " + dir);
+                    long need = u.size + u.size + 200L * 1024 * 1024, free = internal().getUsableSpace(); // the zip plus at least that much unpacked
+                    if (free < need) throw new IOException(String.format(Locale.US, "This needs at least %.1f GB and you have %.1f GB free.", need / 1e9, free / 1e9));
+                    itch.download(u, zip, progress("Downloading"));
+                    try { remember(p, kind, unpack(zip, kind), u.signature()); } finally { if (!cancel) zip.delete(); }
+                    Core.delete(dir); // leftover pieces of older versions
+                } catch (Core.Cancelled e) { stopped = true; }
+                catch (IOException e) { error = network(e); }
+                catch (Exception e) { error = readable(e); }
+                busy = false;
+                if (stopped || error != null) post("importError", error); else post("imported", kind);
+            } }).start();
+            runOnUiThread(new Runnable() { public void run() { if (live != null) live.keepAwake(); } });
+        }
+
+        /** Only these addresses can be opened from the page. */
+        @JavascriptInterface public void open(String which) {
+            String url = "patreon".equals(which) ? "https://www.patreon.com/NightRunnersGame"
+                : "steam".equals(which) ? "https://store.steampowered.com/app/2707900/"
+                : "keys".equals(which) ? "https://itch.io/user/settings/api-keys"
+                : "discord".equals(which) ? "https://discord.gg/night-runners"
+                : "kickstarter".equals(which) ? "https://www.kickstarter.com/projects/night-runners/night-runners"
+                : "itch".equals(which) ? "https://planet-jem.itch.io/night-runners-private-alpha" : null;
+            if (url == null) return;
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface public void close() {
+            if (Screen.this == dash) phoneClosed = true;
+            runOnUiThread(new Runnable() { public void run() { finish(); } }); }
+    }
+
+    /** Sends to whichever launcher screen is open now, which may not be the one that started the work. */
+    static void post(final String type, final Object data) {
+        UI.post(new Runnable() { public void run() {
+            if (live == null) return;
+            live.keepAwake();
+            live.send(type, data);
+        } });
+    }
+
+    void keepAwake() {
+        if (busy) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+}

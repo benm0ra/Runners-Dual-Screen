@@ -1,0 +1,553 @@
+"use strict";
+const $ = (q, r) => (r || document).querySelector(q);
+const esc = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const app = $("#app"), layer = $("#layer");
+const KINDS = ["alpha", "prologue"], TITLE = { alpha: "Private Alpha", prologue: "Prologue" };
+const isDash = location.hash === "#dash";
+let N = JSON.parse(Native.state());          // what the phone side knows
+let D = load();                               // what we remember
+let tab = "profiles", dashHere = false, demo = 0, live = null, liveAt = 0, page = "", hudOff = false, closeSheet = null, importing = null;
+
+function load() {
+  let d = {};
+  try { d = JSON.parse(Native.getData() || "{}"); } catch (e) {}
+  d = Object.assign({ current: "alpha", tunes: {}, saved: [], drivers: [], memory: {}, good: {}, run: null, dash: true, swap: false, log: [], memo: {}, music: true }, d);
+  for (const k of KINDS) { d.tunes[k] = Object.assign({}, DEFAULTS, d.tunes[k]); d.memory[k] = d.memory[k] || {}; }
+  return d;
+}
+const save = () => Native.setData(JSON.stringify(D));
+const tune = () => D.tunes[D.current];
+const build = k => N.builds[k || D.current];
+const driverName = v => v === "turnip27.0.0" ? "Turnip 27" : v === "System" ? "System driver" : v;
+const pLabel = s => s.resolution.split("x")[1] + "p";
+function summary(s) {
+  const cap = s.frameGen ? s.fps ? s.fps * 2 + " FPS generated" : "generated frames" : s.fps ? s.fps + " FPS cap" : "no cap";
+  return profileName(s, D.saved) + ", " + pLabel(s) + ", " + cap;
+}
+function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), 2200); }
+
+/* ---------- main screen ---------- */
+
+const JA = { Resolution: "解像度", "Graphics driver": "ドライバ", "DXVK version": "描画変換", "Frame cap": "フレーム上限", "CPU mode": "演算モード" };
+const seg = (key, title, help, opts) => `<div class="opt"><h3><span lang="ja">${JA[title]}</span>${title}</h3>${help ? `<p>${help}</p>` : ""}<div class="seg" role="group" aria-label="${title}">` +
+  opts.map(([v, l]) => `<button data-key="${key}" data-val="${esc(v)}" aria-pressed="${String(tune()[key]) === String(v)}">${esc(l)}</button>`).join("") + `</div></div>`;
+const sw = (key, title, help, on) => `<button class="sw" role="switch" data-sw="${key}" aria-checked="${!!on}"><span><b>${title}</b>${help ? `<small>${help}</small>` : ""}</span><i aria-hidden="true"><em>On</em><em>Off</em></i></button>`;
+
+/* Parked under a tube light, seen from behind. Original drawings, not any real model. */
+function car(kind) {
+  const a = kind === "alpha", lamp = x => `<circle class="lamp" cx="${x}" cy="118" r="15"/><circle class="bulb" cx="${x}" cy="118" r="6"/>`;
+  const wing = a ? `<path class="shell" d="M58 60H342L336 71H64Z"/><path class="shell" d="M104 70H114V96H104ZM286 70H296V96H286Z"/>` : `<path class="shell" d="M84 88Q200 70 316 88L320 97H80Z"/>`;
+  return `<svg class="car" viewBox="0 0 400 232" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#87948b"/><stop offset=".3" stop-color="#36423b"/><stop offset="1" stop-color="#0d1210"/></linearGradient>
+    <linearGradient id="trailL" x1="1" x2="0"><stop offset="0" stop-color="#ff2a22"/><stop offset="1" stop-color="#ff2a22" stop-opacity="0"/></linearGradient>
+    <linearGradient id="trailR" x1="0" x2="1"><stop offset="0" stop-color="#ff2a22"/><stop offset="1" stop-color="#ff2a22" stop-opacity="0"/></linearGradient>
+    <radialGradient id="bloom"><stop offset="0" stop-color="#ff3a30" stop-opacity=".75"/><stop offset="1" stop-color="#ff1a10" stop-opacity="0"/></radialGradient></defs>
+    <ellipse cx="200" cy="216" rx="196" ry="15" fill="#000" opacity=".8"/>
+    <path class="tyre" d="M34 158H98V214Q66 220 38 212ZM302 158H366L362 212Q334 220 302 214Z"/>
+    <path fill="#070a09" d="M96 92L128 38Q200 26 272 38L304 92Z"/><path class="shell" d="M78 96L120 34Q200 18 280 34L322 96H304L268 43Q200 32 132 43L96 96Z"/><path fill="#c9e2d0" opacity=".13" d="M140 46Q170 41 200 40L168 92H112Z"/>${wing}
+    <path class="shell" d="M40 104Q46 92 82 92H318Q354 92 360 104L380 150Q384 188 364 194H36Q16 188 20 150Z"/>
+    <path fill="#060807" d="M46 98H354L362 138H38Z"/><path fill="#0a0e0c" d="M70 172H330L316 198H84Z"/><path stroke="#46534b" stroke-width="2" d="M130 174V196M165 174V197M235 174V197M270 174V196"/>
+    <path stroke="#dfeee2" stroke-width="2" opacity=".5" fill="none" d="M44 101Q60 93 82 93H318Q342 93 356 101"/>
+    ${[78, 116, 284, 322].map(lamp).join("")}<rect x="162" y="106" width="76" height="28" fill="#dfe6dc"/><text class="plate" x="200" y="127">${a ? "34-10" : "24-02"}</text>
+    <ellipse cx="292" cy="190" rx="14" ry="9" fill="#030404" stroke="#7d8b82" stroke-width="3"/>
+    <g class="glow"><rect x="-240" y="112" width="318" height="5" fill="url(#trailL)"/><rect x="-160" y="121" width="238" height="3" fill="url(#trailL)"/><rect x="322" y="112" width="318" height="5" fill="url(#trailR)"/><rect x="322" y="121" width="238" height="3" fill="url(#trailR)"/>
+    <ellipse cx="97" cy="118" rx="80" ry="56" fill="url(#bloom)"/><ellipse cx="303" cy="118" rx="80" ry="56" fill="url(#bloom)"/><ellipse cx="200" cy="216" rx="190" ry="13" fill="#b3120c" opacity=".42"/></g></svg>`;
+}
+const clock = () => new Date().toLocaleDateString("en", { weekday: "short" }) + " " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+function sign() {
+  const bay = k => {
+    const b = build(k), sel = D.current === k;
+    const sub = !b.path ? "Not imported" : !b.ok && N.storage ? "Files missing" : N.itch[k].update ? "Update ready" : sel ? summary(tune()) : "Parked";
+    return `<button class="bay ${sel ? "sel" : ""}" data-build="${k}" aria-pressed="${sel}"><b>${TITLE[k]}</b><span>${esc(sub)}</span></button>`;
+  };
+  const ready = build().path && build().ok;
+  return `<div class="room" aria-hidden="true"><i class="tube"></i><i class="floor"></i>${car(D.current)}</div>
+    <section class="tape" aria-label="Choose a build"><div class="osd"><span class="clock">${clock()}</span><span>${N.battery.level}%</span></div>
+    <div class="bays">${KINDS.map(bay).join("")}</div>
+    <button class="go big" data-act="go">${ready ? "Launch" : "Import"} ${TITLE[D.current]}</button></section>`;
+}
+
+const LINKS = [["discord", "Discord"], ["patreon", "Patreon"], ["steam", "Steam"], ["itch", "itch.io"], ["kickstarter", "Kickstarter"]];
+const posts = () => { try { return JSON.parse(Native.news()); } catch (e) { return []; } };
+const day = d => { const t = new Date(d); return isNaN(t) ? "" : t.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); };
+const PAGES = {
+  profiles() {
+    const s = tune(), now = profileName(s, D.saved), good = D.good[D.current];
+    const card = (p, i, mine) => `<button class="prof" data-prof="${i}" data-mine="${mine ? 1 : ""}" aria-pressed="${now === p.name}"><b>${esc(p.name)}</b><span>${esc(p.about || pLabel(p.set) + ", " + driverName(p.set.driver || s.driver))}</span></button>`;
+    return D.saved.map((p, i) => card(p, i, true)).join("") + PROFILES.map((p, i) => card(p, i)).join("") +
+      `<div class="row"><button class="btn" data-act="saveTune">Save current tune</button>${D.saved.some(p => p.name === now) ? `<button class="btn" data-act="deleteTune">Delete ${esc(now)}</button>` : ""}</div>
+      <div class="row"><button class="btn" data-act="toOther">Copy to ${TITLE[D.current === "alpha" ? "prologue" : "alpha"]}</button><button class="btn" data-act="share">Share tune</button><button class="btn" data-act="paste">Paste tune</button></div>` +
+      (good && JSON.stringify(good) !== JSON.stringify(s) ? `<div class="row"><button class="btn" data-act="lastGood">Go back to the last tune that ran well</button></div>` : "");
+  },
+  picture() {
+    return seg("resolution", "Resolution", "Lower is faster. The game's own menu may override it.", [["854x480", "480p"], ["960x540", "540p"], ["1280x720", "720p"], ["1920x1080", "1080p"]]) +
+      seg("driver", "Graphics driver", "Turnip is the open-source Adreno driver. System is the one AYN ships.", [["turnip27.0.0", "Turnip 27"], ["System", "System"], ...D.drivers.map(d => [d, d])]) +
+      `<div class="row"><button class="btn" data-act="addDriver">Add a driver</button>${D.drivers.includes(tune().driver) ? `<button class="btn" data-act="dropDriver">Forget ${esc(tune().driver)}</button>` : ""}</div>` +
+      seg("dxvk", "DXVK version", "Try 1.10.3 if the screen stays black.", [["2.3.1", "2.3.1"], ["1.10.3", "1.10.3"]]) +
+      sw("sharpen", "Sharpen", "Makes 480p and 540p look clearer for a small cost.", tune().sharpen) +
+      sw("hud", "FPS counter", "", tune().hud);
+  },
+  speed() {
+    const s = tune();
+    return seg("fps", "Frame cap", "A steady 30 often feels better than a jumpy 45.", [[30, "30"], [40, "40"], [60, "60"], [0, "Off"]]) +
+      seg("preset", "CPU mode", "How boldly Windows code is translated. Go safer if the game crashes.", [["COMPATIBILITY", "Safe"], ["INTERMEDIATE", "Middle"], ["PERFORMANCE", "Fast"], ["EXTREME", "Extreme"]]) +
+      sw("frameGen", "Frame generation", "Adds an in-between frame for each real one. Looks smoother, but steering reacts a little later.", s.frameGen) +
+      sw("bigCores", "Fast cores only", "Keeps the game off the slow battery-saving cores.", s.bigCores) +
+      sw("lowLatency", "Quicker controls", "Queues fewer frames, so steering reacts sooner.", s.lowLatency) +
+      sw("fastMemory", "Turnip fast memory", isTurnip(s) ? "May raise FPS. Turn it off if you see flickering or blocks." : "Only works with a Turnip driver.", s.fastMemory) +
+      sw("threads", "Threaded rendering", "Experimental. Edits one game setting and keeps a copy, so turning it off puts it back.", s.threads) +
+      sw("forceVulkan", "Ask the game for Vulkan", "Experimental. Only works if the build includes Vulkan.", s.forceVulkan) +
+      `<div class="row" style="margin-top:12px"><button class="btn" data-act="args">${s.extraArgs ? "Launch options: " + esc(s.extraArgs) : "Add launch options"}</button></div>`;
+  },
+  news() {
+    const list = posts();
+    return `<button class="btn main join" data-link="discord">Join the Night-Runners Discord</button>` +
+      (list.length ? list.map((n, i) => `<button class="post" data-post="${i}"><span>${esc(day(n.date))}, ${esc(n.from)}</span><b>${esc(n.title)}</b>${n.text ? `<small>${esc(n.text)}</small>` : ""}</button>`).join("")
+        : `<p class="note" style="padding:14px 0">No posts loaded yet. Tap Refresh news when you're online.</p>`) +
+      `<div class="row" style="margin-top:14px"><button class="btn" data-act="news">Refresh news</button></div>
+      <div class="step"><h3>Support Night-Runners</h3><p class="note">Made by PLANET JEM. Runners Dual Screen is a fan project and isn't connected to them.</p><div class="links">${LINKS.slice(1).map(([k, l]) => `<button class="btn" data-link="${k}">${l}</button>`).join("")}</div></div>`;
+  },
+  setup() {
+    const b = build();
+    return `<div class="step"><h3>${N.storage ? "File access is on" : `<span class="bad">File access is off</span>`}</h3>${N.storage ? "" : `<p class="note">Runners Dual Screen needs it to read your game files.</p><div class="row"><button class="btn main" data-act="storage">Allow file access</button></div>`}</div>
+      <div class="step"><h3>${TITLE[D.current]}</h3><p class="note">${b.path ? (b.ok || !N.storage ? `Unity ${esc(b.unity)}, ${esc(b.backend)}` : "The files are gone from where you imported them.") : "Not imported yet."}</p>
+      ${N.itch[D.current].update ? `<p class="note">New on itch.io: ${esc(N.itch[D.current].name)}</p>` : ""}
+      <div class="row">${N.itch[D.current].update ? `<button class="btn main" data-act="download">Update ${TITLE[D.current]}</button>` : ""}<button class="btn" data-act="import">Import a build</button>${b.path ? `<button class="btn" data-act="remove">Remove ${TITLE[D.current]}</button>` : ""}</div></div>
+      <div class="step"><h3>itch.io</h3>${N.itch.user ? `<p class="note">Connected as ${esc(N.itch.user)}. ${esc(itchLine())}</p><div class="row">${N.itch[D.current].available && !N.itch[D.current].update ? `<button class="btn" data-act="download">Download ${TITLE[D.current]}</button>` : ""}<button class="btn" data-act="check">Check for updates</button><button class="btn" data-act="disconnect">Disconnect</button></div>`
+        : `<p class="note">Connect your account to download builds and get updates here.</p><div class="row"><button class="btn" data-act="connect">Connect itch.io</button></div>`}</div>
+      ${N.displays > 1 ? sw("dash", "Phone on the other screen", "Launch, switch tunes, read news, see your run log and keep notes there.", D.dash) + sw("swap", "Swap screens", "Plays the game on the phone's screen and moves the phone to the main one.", D.swap) : ""}
+      ${sw("music", "Menu music", N.track ? "Playing " + esc(N.track) + ". Stops when a game starts." : "No track yet. Choose any song on your Thor.", D.music && N.track)}
+      <div class="row" style="margin-top:8px"><button class="btn" data-act="track">${N.track ? "Change track" : "Choose a track"}</button></div>
+      <div class="step"><h3>Car cluster</h3><p class="note">Shows speed, RPM and gear on the other screen. The game doesn't share those yet, so it needs a small mod that isn't made. This is what it will look like.</p><div class="row"><button class="btn" data-act="demo">Preview the cluster</button></div></div>
+      <div class="step"><h3>Advanced</h3><p class="note">Touch controls and other options live in the Winlator engine that runs the games.</p><div class="row"><button class="btn" data-act="engineSettings">Open engine settings</button></div></div>
+      <div class="step"><h3>If a build won't run</h3><p class="note">The report lists your Thor, build and tune. It doesn't include personal files.</p><div class="row"><button class="btn" data-act="rate">Get help with the last run</button><button class="btn" data-act="report">Copy report</button></div></div>`;
+  }
+};
+
+function itchLine() {
+  const i = N.itch[D.current], size = i.size ? ", " + (i.size / 1e9).toFixed(1) + " GB" : "";
+  if (i.note) return i.note;
+  if (!i.available) return "";
+  if (i.same) return "You have the latest " + TITLE[D.current] + ".";
+  return "Latest: " + i.name + ", " + String(i.date).slice(0, 10) + size + "." + (build().path && !i.update ? " You imported yours by hand, so compare the names yourself." : "");
+}
+function connect() {
+  sheet(`<h2>Connect itch.io</h2><div class="scroll"><p>1. Open itch.io and sign in. Tap Generate new API key, then copy it.</p><p>2. Come back here and paste it.</p><p class="note">The app never sees your password. The key stays encrypted on this Thor, and you can delete it on itch.io at any time. Keep it private, because it gives access to your account.</p></div><div class="row"><button class="btn main" data-s="open">Open itch.io</button><button class="btn" data-s="paste">Paste key</button><button class="btn" data-s="x">Cancel</button></div>`);
+  layer.onpick = i => {
+    if (i === "open") return Native.open("keys");
+    if (i === "x") return shut();
+    working("Connecting to itch.io"); Native.itchConnect();
+  };
+}
+function working(t) { sheet(`<h2>${esc(t)}</h2><p class="note">This takes a few seconds.</p>`, null); }
+
+function render() {
+  document.body.classList.toggle("lcdon", isDash || dashHere);
+  Native.music(!isDash && D.music && (!dashHere || demo > 0));
+  if (isDash || dashHere) return renderDash();
+  const keep = $(".body") && $(".body").scrollTop, page = app.scrollTop, f = focusKey();
+  const newest = (posts()[0] || {}).url || "";
+  if (tab === "news" && newest && D.seen !== newest) { D.seen = newest; save(); }
+  const fresh = newest && D.seen !== newest;
+  app.className = render.build && render.build !== D.current ? "cut" : "";
+  render.build = D.current;
+  app.innerHTML = sign() + `<main class="side"><div class="tabs" role="tablist">` +
+    [["profiles", "Profiles"], ["picture", "Picture"], ["speed", "Speed"], ["news", "News"], ["setup", "Setup"]].map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}${k === "news" && fresh ? `<u aria-label="new posts"></u>` : ""}</button>`).join("") +
+    `</div><div class="body">${PAGES[tab]()}</div></main>`;
+  if (render.tab === tab) { $(".body").scrollTop = keep || 0; }
+  app.scrollTop = page;
+  render.tab = tab;
+  if (f) { const e = $(f); if (e) e.focus({ preventScroll: true }); }
+}
+/* The page is rebuilt after each change, so find the same button again to keep controller focus. */
+function focusKey() {
+  const e = document.activeElement;
+  if (!e || !app.contains(e) || !e.dataset) return "";
+  const parts = Object.keys(e.dataset).map(k => `[data-${k}="${CSS.escape(e.dataset[k])}"]`);
+  return parts.length ? parts.join("") : "";
+}
+
+/* ---------- dashboard ---------- */
+
+const POLAR = (r, v) => { const a = (150 + 240 * v) * Math.PI / 180; return [(240 + r * Math.cos(a)).toFixed(1), (165 + r * Math.sin(a)).toFixed(1)]; };
+const arc = (r, a, b) => `M${POLAR(r, a)}A${r} ${r} 0 ${(b - a) * 240 > 180 ? 1 : 0} 1 ${POLAR(r, b)}`;
+/* Speed and RPM from the game mod, or the demo. Drawn once per rev limit, then only the moving parts change. */
+function drawCluster(t) {
+  const top = Math.ceil(t.maxRpm / 1000), box = $(".cluster");
+  if (!box || +box.dataset.top !== top) {
+    let marks = "";
+    for (let i = 0; i <= top; i++) {
+      const [x1, y1] = POLAR(140, i / top), [x2, y2] = POLAR(122, i / top), [x, y] = POLAR(103, i / top), red = i * 1000 >= t.maxRpm * .9;
+      marks += `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${red ? "#ff5a52" : "#39ff88"}" stroke-width="5"/><text x="${x}" y="${+y + 6}" font-size="17" font-weight="700">${i}</text>`;
+    }
+    app.className = "dash hud";
+    app.innerHTML = `<div class="cluster" data-top="${top}"><svg viewBox="70 10 340 255" role="img" aria-label="Car cluster"><path d="${arc(149, 0, 1)}" stroke="#2a1230" stroke-width="8" fill="none"/><path d="${arc(149, t.maxRpm * .9 / 1000 / top, 1)}" stroke="#ff2a22" stroke-width="8" fill="none"/>${marks}
+      <path id="rev" stroke="#ff3fd0" stroke-width="8" fill="none"/><path id="needle" stroke="#ff2a22" stroke-width="7" stroke-linecap="round"/>
+      <text id="spd" x="240" y="188" font-size="72" font-weight="800"></text><text x="240" y="210" font-size="16" font-weight="600">km/h</text><text id="gear" x="240" y="252" font-size="34" font-weight="800"></text></svg></div>
+      <p class="note" id="foot"></p><div class="row"><button class="btn" data-act="phone">Phone</button><button class="btn" data-act="closeDash">${isDash ? "Close" : "Back"}</button></div>`;
+    renderDash.last = "";
+  }
+  const v = Math.min(1, t.rpm / 1000 / top);
+  $("#rev").setAttribute("d", arc(149, 0, Math.max(.001, v)));
+  $("#needle").setAttribute("d", `M${POLAR(90, v)}L${POLAR(140, v)}`);
+  $("#spd").textContent = Math.round(t.speed);
+  $("#gear").textContent = t.gear < 0 ? "R" : t.gear === 0 ? "N" : t.gear;
+  const foot = (demo ? "Demo, not live data. " : "") + `Battery ${N.battery.level}%, ${N.battery.temp.toFixed(0)}°C`;
+  if ($("#foot").textContent !== foot) $("#foot").textContent = foot;
+}
+function runDemo() {
+  if (!demo) return;
+  const t = (Date.now() - demo) / 1000 % 24, g = Math.min(6, 1 + Math.floor(t / 3)), into = Math.min(1, (t - (g - 1) * 3) / 3);
+  const out = t > 18, rpm = out ? 7800 - (t - 18) * 1000 : 3600 + into * 4600;
+  drawCluster({ speed: out ? 262 - (t - 18) * 30 : (g - 1 + into) * 43.5, rpm, maxRpm: 9000, gear: g });
+  requestAnimationFrame(runDemo);
+}
+
+const mm = m => m >= 60 ? Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") : m + " min";
+const running = () => !!(D.run && D.run.on);
+/* A guess from how much this run has used so far, so it waits ten minutes before saying anything. */
+function batteryLeft(mins) {
+  const used = D.run.level - N.battery.level;
+  return N.battery.charging || mins < 10 || used < 1 ? "" : "about " + mm(Math.round(N.battery.level / used * mins / 5) * 5) + " left";
+}
+const PHONE = {
+  home() {
+    const s = tune(), n = posts()[0], now = profileName(s, D.saved), quick = D.saved.slice(0, 2).map((p, i) => [p, i, 1]).concat(PROFILES.map((p, i) => [p, i, ""])).slice(0, 6);
+    return `<h1>${TITLE[D.current]}</h1><p>${esc(summary(s))}</p>${N.itch[D.current].update ? `<p class="hot">Update ready. Open Setup on the launcher.</p>` : ""}
+      <div class="picks">${KINDS.map(k => `<button class="btn" data-build="${k}" aria-pressed="${D.current === k}">${TITLE[k]}</button>`).join("")}</div>
+      ${isDash && Native.hasMain() ? `<button class="btn call" data-act="phoneGo">Launch ${TITLE[D.current]}</button>` : ""}
+      <div class="picks three">${quick.map(([p, i, mine]) => `<button class="btn" data-prof="${i}" data-mine="${mine}" aria-pressed="${now === p.name}">${esc(p.name)}</button>`).join("")}</div>
+      ${n ? `<button class="mail" data-post="0"><b>${esc(n.title)}</b><span>${esc(day(n.date))}</span></button>` : ""}`;
+  },
+  run() {
+    const b = N.battery;
+    if (!running()) return `<h1>No run yet</h1><p>Start a game and this shows its time, heat and battery.</p><button class="btn" data-act="demo">Preview the cluster</button>`;
+    const mins = Math.max(0, Math.floor((Date.now() - D.run.at) / 60000)), left = batteryLeft(mins);
+    return `<h1>${TITLE[D.run.kind]}</h1><p>${esc(summary(tune()))}</p>
+      <div class="gauges"><div><b>${mm(mins)}</b><span>This run</span></div><div><b>${b.temp.toFixed(0)}°C</b><span>${b.temp >= 43 ? "Running hot, turn up the fan" : "Battery heat"}</span></div></div>
+      ${left ? `<p>Battery ${left}.</p>` : ""}<p class="say">"How's it running?"</p>${runButtons()}`;
+  },
+  log() {
+    const mark = { good: "Ran well", slow: "Too slow", glitch: "Broken picture", crash: "Crashed" };
+    return `<h1>Runs</h1>` + (D.log.length ? D.log.map(l => `<div class="entry"><b>${TITLE[l.k]}, ${mm(l.mins)}</b><span>${esc(day(l.at))}. ${esc(l.tune)}. ${mark[l.res] || "Not rated"}${l.used > 0 ? ", used " + l.used + "% battery" : ""}, ${Math.round(l.hot)}°C peak</span></div>`).join("") : `<p>Your runs show up here with their tune, time, heat and battery use.</p>`);
+  },
+  memo() { return `<h1>Memo</h1><p class="memo">${esc(D.memo[D.current] || "Write down parts to buy, gear ratios or who to race next. Each build has its own memo.")}</p><button class="btn" data-act="memo">Edit memo</button>`; }
+};
+function renderDash() {
+  if (demo || (live && Date.now() - liveAt < 3000 && page === "run" && !hudOff)) return;
+  D = load();
+  if (!PHONE[page]) page = running() ? "run" : "home";
+  if (running() && (N.battery.temp > D.run.hot || Date.now() - (D.run.seen || 0) > 60000)) { D.run.hot = Math.max(D.run.hot, N.battery.temp); D.run.seen = Date.now(); save(); }
+  const b = N.battery, html = `<div class="phone"><div class="pbar"><i class="sig"><u></u><u></u><u></u><u></u></i><span>${clock()}</span><span>${b.level}%${b.charging ? " +" : ""}</span></div>
+    <div class="lcd">${PHONE[page]()}</div>
+    <div class="keys">${[["home", "Home"], ["run", "Run"], ["log", "Log"], ["memo", "Memo"]].map(([k, l]) => `<button data-page="${k}" aria-pressed="${page === k}">${l}</button>`).join("")}<button data-act="closeDash">${isDash ? "Close" : "Back"}</button></div></div>`;
+  app.className = "dash";
+  if (html !== renderDash.last || !$(".phone")) {
+    const f = focusKey(), y = $(".lcd") && renderDash.page === page ? $(".lcd").scrollTop : 0;
+    app.innerHTML = renderDash.last = html;
+    $(".lcd").scrollTop = y; renderDash.page = page;
+    if (f && $(f)) $(f).focus();
+  }
+}
+/* Files the finished run in the log. */
+function endRun(fresh) {
+  if (!running()) return;
+  const r = D.run, end = fresh && r.seen && Date.now() - r.seen > 180000 ? r.seen : Date.now(); // if the app was killed, trust the last minute we saw
+  r.on = false;
+  if (end - r.at > 8000) D.log = [{ k: r.kind, at: r.at, mins: Math.floor((end - r.at) / 60000), tune: summary(D.tunes[r.kind]), res: r.res || "", used: r.level - N.battery.level, hot: Math.max(r.hot, N.battery.temp) }].concat(D.log).slice(0, 30);
+  save();
+}
+const runButtons = () => `<div class="runs"><button class="btn" data-run="good">Runs well</button><button class="btn" data-run="slow">Too slow</button><button class="btn" data-run="glitch">Picture is broken</button><button class="btn" data-run="crash">Crashed or black screen</button></div>`;
+
+/* ---------- sheets ---------- */
+
+function sheet(html, onClose) {
+  layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
+  layer.classList.add("open");
+  closeSheet = onClose === undefined ? shut : onClose;
+  const e = $("input,textarea,.scroll button,.main,button", layer);
+  if (e) e.focus();
+}
+function shut() { layer.classList.remove("open"); layer.innerHTML = ""; closeSheet = null; Native.setEditing(false); }
+function tell(title, text) { sheet(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="row"><button class="btn main" data-s="0">OK</button></div>`); layer.onpick = shut; }
+function choose(title, text, labels, then) {
+  sheet(`<h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ""}<div class="row">${labels.map((l, i) => `<button class="btn ${i ? "" : "main"}" data-s="${i}">${esc(l)}</button>`).join("")}</div>`);
+  layer.onpick = i => { shut(); then(+i); };
+}
+function ask(title, text, value, mode, then, long) {
+  sheet(`<h2>${esc(title)}</h2><p class="note">${esc(text)}</p>${long ? `<textarea rows="4" maxlength="1500" aria-label="${esc(title)}">${esc(value)}</textarea>` : `<input value="${esc(value)}" inputmode="${mode}" maxlength="120" aria-label="${esc(title)}">`}<div class="row"><button class="btn main" data-s="0">Save</button><button class="btn" data-s="1">Cancel</button></div>`);
+  const input = $("input,textarea", layer);
+  Native.setEditing(true);
+  setTimeout(() => input.focus(), 250); // the phone window needs a moment to accept typing
+  input.onkeydown = e => { if (e.key === "Enter" && !long) layer.onpick(0); };
+  layer.onpick = i => { const v = input.value.trim(); shut(); if (+i === 0) then(v); };
+}
+
+/* ---------- importing ---------- */
+
+function startImport() {
+  if (N.busy) return progress();
+  if (!N.storage) return Native.askStorage();
+  const get = N.itch.user && N.itch[D.current].available;
+  choose("Import a build", "", [get ? "Download " + TITLE[D.current] : "Get it from itch.io", "Zip file", "Extracted folder", "Cancel"], i => {
+    if (i === 0) get ? ACT.download() : N.itch.user ? tell("Not available yet", itchLine() || "Check for updates under Setup first.") : connect();
+    else if (i < 3) browse("", i === 1 ? "zip" : "folder");
+  });
+}
+function browse(path, mode) {
+  const r = JSON.parse(Native.list(path, mode));
+  sheet(`<h2>${esc(r.name)}</h2><div class="scroll">${r.items.map((f, i) => `<button class="file ${f.dir ? "dir" : ""}" data-s="${i}">${esc(f.name)}</button>`).join("") || ""}${r.empty ? `<p class="note">${{ zip: "No zips or folders here.", driver: "No zips or folders here.", audio: "No songs or folders here.", folder: "No folders in here." }[mode]}</p>` : ""}</div>
+    <div class="row">${mode !== "folder" ? "" : `<button class="btn main" data-s="use">Use this folder</button>`}<button class="btn" data-s="x">Cancel</button></div>`);
+  layer.onpick = i => {
+    if (i === "x") return shut();
+    if (i === "use") return checked(JSON.parse(Native.inspect(r.path, false)), r.path, false);
+    const f = r.items[+i];
+    if (f.dir) return browse(f.path, mode);
+    if (mode === "driver") {
+      const id = Native.installDriver(f.path);
+      shut();
+      if (!id) return tell("Not a driver", "Pick an Adreno driver .zip, for example a Turnip build.");
+      if (!D.drivers.includes(id)) D.drivers.push(id);
+      tune().driver = id; changed();
+      return toast("Driver installed");
+    }
+    if (mode === "audio") { const err = Native.setTrack(f.path); shut(); if (err) return tell("Can't use this track", err); D.music = true; save(); refresh(); return toast("Menu track set"); }
+    checked(JSON.parse(Native.inspect(f.path, true)), f.path, true);
+  };
+}
+function checked(info, path, zip) {
+  shut();
+  if (info.error) return tell("Can't import this", info.error);
+  const go = kind => {
+    const run = () => { importing = kind; if (zip) progress(); Native.importBuild(path, kind, zip); };
+    if (zip && build(kind).path) choose("Replace " + TITLE[kind] + "?", "The new files replace the copy you imported before. Your tune stays the same.", ["Replace", "Cancel"], i => { if (!i) run(); });
+    else run();
+  };
+  info.kind ? go(info.kind) : choose("Which build is this?", "", [TITLE.alpha, TITLE.prologue], i => go(KINDS[i]));
+}
+function progress() {
+  sheet(`<h2 id="pw">Importing ${importing ? TITLE[importing] : "your build"}</h2><div class="bar"><i></i></div><p id="pt" class="note">Starting. Keep the app open.</p><div class="row"><button class="btn" data-s="0">Stop import</button></div>`, null);
+  layer.onpick = () => { Native.cancelImport(); $("#pt").textContent = "Stopping"; };
+}
+
+/* ---------- first run ---------- */
+
+function engineSheet() {
+  const e = N.engine;
+  if (e.ready) return;
+  if (e.error) {
+    sheet(`<h2>Setup stopped</h2><p>${esc(e.error)}</p><div class="row"><button class="btn main" data-s="0">Try again</button><button class="btn" data-s="1">Later</button></div>`);
+    layer.onpick = i => { shut(); if (+i === 0) beginSetup(); };
+    return;
+  }
+  sheet(`<p class="say">"Give me a minute, I'm warming it up."</p><p class="note">Setting up the part that runs the game. This happens once and takes a few minutes. Keep the app open.</p><div class="bar engine"><i style="width:${Math.max(2, e.progress)}%"></i></div><div class="row"><button class="btn" data-s="0">Hide</button></div>`);
+  layer.onpick = shut;
+}
+function beginSetup() { Native.setUpEngine(); N.engine = { ready: false, progress: 0, error: "" }; engineSheet(); }
+
+/* ---------- launching and learning ---------- */
+
+function go() {
+  if (N.busy) return progress();
+  if (!N.engine.ready) return engineSheet();
+  if (!build().path || !build().ok) return startImport();
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return start();
+  const c = $("#card"), lines = ["Don't lift.", "No traffic tonight.", "One more run.", "Lights off."];
+  c.textContent = lines[Math.floor(Math.random() * lines.length)];
+  c.className = "on";
+  setTimeout(start, 650);
+  setTimeout(() => { c.className = ""; }, 1500);
+}
+function start() {
+  D.run = { kind: D.current, at: Date.now(), asked: false, on: true, level: N.battery.level, hot: N.battery.temp };
+  save();
+  const err = Native.launch(D.current, JSON.stringify(tune()), D.dash, D.swap);
+  if (err === "dash") { dashHere = true; page = "run"; render(); }
+  else if (err) { D.run = null; save(); tell("Couldn't start the game", err); }
+}
+function askRun() {
+  if (D.run) { D.run.asked = true; save(); }
+  const kind = D.run ? D.run.kind : D.current;
+  if (kind !== D.current) { D.current = kind; save(); }
+  render();
+  sheet(`<p class="say">"So, how did it run?"</p><p class="note">${TITLE[kind]}. Pick one and the launcher suggests what to change.</p>${runButtons()}<div class="row"><button class="btn" data-s="0">Skip</button></div>`);
+  layer.onpick = shut;
+}
+function rated(result) {
+  D = load();
+  const k = D.current, m = D.memory[k], s = tune();
+  shut();
+  if (D.run) { D.run.asked = true; D.run.res = result; if (D.log[0] && D.log[0].at === D.run.at) D.log[0].res = result; }
+  if (result === "good") {
+    D.good[k] = Object.assign({}, s);
+    m.last = null;
+    save(); render();
+    return toast("Saved as a tune that runs well");
+  }
+  const a = advise(result, s, m);
+  save();
+  if (!a) return choose(result === "slow" ? "That's every speed setting" : "Nothing left to try here", result === "slow" ? "Lower the graphics in the game's own menu next. A report helps with finding more." : "Copy a report and send it for help.", ["Copy report", "Close"], i => { if (!i) report(); });
+  choose(a.text, result === "slow" ? "This is the next best thing to try. If it causes problems, say so after the next run and it's undone." : "Try this, then launch again.", [isDash || dashHere ? "Use next time" : "Apply and launch", "Apply only", "Not now"].filter((l, i) => !((isDash || dashHere) && i === 1)), i => {
+    const dash = isDash || dashHere;
+    if (i === (dash ? 1 : 2)) return;
+    if (a.undo) { m.bad = (m.bad || []).concat(a.id); m.last = null; }
+    else m.last = result === "slow" ? { id: a.id, before: pick(s, Object.keys(a.set)) } : null;
+    Object.assign(s, a.set);
+    save(); render();
+    if (!dash && i === 0) go(); else toast("Changed for the next launch");
+  });
+}
+function report() { Native.copy(Native.report(D.current, JSON.stringify(tune()))); toast("Report copied"); }
+
+/* ---------- actions ---------- */
+
+const changed = () => { D.memory[D.current].last = null; save(); render(); };
+const ACT = {
+  connect, check() { working("Checking itch.io"); Native.itchCheck(false); },
+  disconnect() { choose("Disconnect itch.io?", "This removes the key from this Thor. To cancel the key itself, delete it on itch.io.", ["Disconnect", "Keep it"], i => { if (!i) { Native.itchDisconnect(); refresh(); } }); },
+  download() {
+    if (N.busy) return progress();
+    if (!N.storage) return Native.askStorage();
+    const k = D.current, i = N.itch[k];
+    choose((build(k).path ? "Update " : "Download ") + TITLE[k] + "?", i.name + (i.size ? ", " + (i.size / 1e9).toFixed(1) + " GB" : "") + ". Use Wi-Fi and keep the app open. " + (build(k).path ? "Your current copy stays until the new one is ready." : "If it stops, it carries on from where it was."), ["Download", "Not now"], n => { if (!n) { importing = k; progress(); Native.itchDownload(k); } });
+  },
+  go, share() { Native.copy(tuneToText(profileName(tune(), D.saved), tune())); toast("Tune copied"); },
+  paste() {
+    const t = textToTune(Native.paste());
+    if (!t) return tell("No tune to paste", "Copy a tune that someone shared from Runners Dual Screen, then try again.");
+    choose("Use " + t.name + "?", pLabel(Object.assign({}, tune(), t.set)) + ", " + driverName(t.set.driver || tune().driver), ["Use it", "Cancel"], i => { if (!i) { Object.assign(tune(), t.set); if (t.set.driver && !/^(turnip27\.0\.0|System)$/.test(t.set.driver) && !D.drivers.includes(t.set.driver)) D.drivers.push(t.set.driver); changed(); } });
+  },
+  saveTune() {
+    ask("Save current tune", "Give it a name. It includes the driver.", "", "text", v => {
+      if (!v) return;
+      const p = { name: v.slice(0, 30), set: Object.assign({}, tune()) };
+      delete p.set.extraArgs; delete p.set.hud;
+      if (PROFILES.some(x => x.name.toLowerCase() === v.toLowerCase())) return tell("That name is taken", "Pick a different name from the built-in profiles.");
+      D.saved = D.saved.filter(x => x.name !== p.name && !same(tune(), x.set)); D.saved.unshift(p); save(); render(); toast("Tune saved");
+    });
+  },
+  deleteTune() { const n = profileName(tune(), D.saved); choose("Delete " + n + "?", "Your current settings don't change.", ["Delete", "Cancel"], i => { if (!i) { D.saved = D.saved.filter(p => p.name !== n); save(); render(); } }); },
+  toOther() { const o = D.current === "alpha" ? "prologue" : "alpha"; D.tunes[o] = Object.assign({}, tune()); D.memory[o].last = null; save(); toast("Copied to " + TITLE[o]); },
+  lastGood() { D.tunes[D.current] = Object.assign({}, DEFAULTS, D.good[D.current]); changed(); },
+  addDriver() { N.storage ? browse("", "driver") : Native.askStorage(); },
+  dropDriver() { D.drivers = D.drivers.filter(d => d !== tune().driver); tune().driver = DEFAULTS.driver; changed(); },
+  args() { ask("Launch options", "Extra Unity command-line options, for example -force-d3d11.", tune().extraArgs, "text", v => { tune().extraArgs = v; changed(); }); },
+  import: startImport, storage() { Native.askStorage(); }, engineSettings() { Native.engineSettings(); }, report, rate: askRun,
+  remove() { choose("Remove " + TITLE[D.current] + "?", build().ours ? "This deletes the unpacked game files. Your original zip isn't touched." : "This takes it off the list. The folder you picked isn't touched.", ["Remove", "Keep it"], i => { if (!i) { Native.remove(D.current); refresh(); } }); },
+  track() { N.storage ? browse("", "audio") : Native.askStorage(); },
+  news() { Native.newsFetch(); toast("Checking for news"); },
+  demo() { demo = Date.now(); if (!isDash) { dashHere = true; Native.music(D.music); } runDemo(); },
+  phone() { demo = 0; hudOff = true; renderDash.last = ""; if (!isDash && !running()) { dashHere = false; return render(); } renderDash(); },
+  phoneGo() { Native.toMain("go"); },
+  memo() { ask("Memo for " + TITLE[D.current], "Parts, gear ratios, who to race next.", D.memo[D.current] || "", "text", v => { D.memo[D.current] = v; save(); render(); }, true); },
+  closeDash() { demo = 0; if (isDash) Native.close(); else { endRun(); page = ""; dashHere = false; renderDash.last = ""; render(); } }
+};
+function refresh() { N = JSON.parse(Native.state()); render(); }
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const d = b.dataset;
+  if (d.run) return rated(d.run);
+  if (d.s !== undefined && layer.contains(b)) return layer.onpick(d.s);
+  if (d.page) { page = d.page; hudOff = false; return renderDash(); }
+  if (d.build) { D.current = d.build; save(); render(); if (!build().path && !isDash && !dashHere) startImport(); return; }
+  if (d.tab) { tab = d.tab; return render(); }
+  if (d.prof) { Object.assign(tune(), (d.mine ? D.saved : PROFILES)[+d.prof].set); return changed(); }
+  if (d.key) { tune()[d.key] = d.key === "fps" ? +d.val : d.val; return changed(); }
+  if (d.sw === "music" && !N.track) return ACT.track();
+  if (d.sw === "music") { D.music = !D.music; save(); return render(); }
+  if (d.sw === "dash") { D.dash = !D.dash; save(); Native.companion(D.dash); return render(); }
+  if (d.sw === "swap") { D.swap = !D.swap; save(); return render(); }
+  if (d.sw) { tune()[d.sw] = !tune()[d.sw]; return changed(); }
+  if (d.post) return Native.newsOpen(posts()[+d.post].url);
+  if (d.link) return Native.open(d.link);
+  if (d.act) ACT[d.act]();
+});
+
+/* ---------- controller ---------- */
+
+function focusables() { return [...(layer.classList.contains("open") ? layer : document).querySelectorAll("button,input,textarea")].filter(e => e.offsetParent !== null || getComputedStyle(e).position === "fixed"); }
+function nav(dir) {
+  document.body.classList.add("pad");
+  const all = focusables(), cur = document.activeElement;
+  if (!all.includes(cur)) { const first = $(".go") && all.includes($(".go")) ? $(".go") : all[0]; if (first) first.focus(); return; }
+  const a = cur.getBoundingClientRect(), ax = (a.left + a.right) / 2, ay = (a.top + a.bottom) / 2;
+  let best = null, score = 1e9;
+  for (const e of all) {
+    if (e === cur) continue;
+    const r = e.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+    const v = dir === "up" || dir === "down", sign = dir === "up" || dir === "left" ? -1 : 1;
+    const ahead = (v ? y - ay : x - ax) * sign;
+    if (ahead < 4) continue;
+    // Distance off to the side counts from the nearest edge, so wide rows are easy to land on.
+    const side = v ? Math.max(0, r.left - a.right, a.left - r.right) : Math.max(0, r.top - a.bottom, a.top - r.bottom);
+    const cost = ahead + side * 4 + (v ? Math.abs(x - ax) : Math.abs(y - ay)) * .2;
+    if (cost < score) { score = cost; best = e; }
+  }
+  if (best) { best.focus({ preventScroll: true }); best.scrollIntoView({ block: "nearest" }); }
+}
+function pad(key) {
+  if (["up", "down", "left", "right"].includes(key)) return nav(key);
+  if (key === "a") { const e = document.activeElement; if (focusables().includes(e)) /INPUT|TEXTAREA/.test(e.tagName) ? layer.onpick(0) : e.click(); else nav("down"); return; }
+  if (layer.classList.contains("open") || isDash || dashHere) return;
+  if (key === "l1" || key === "r1") { const t = Object.keys(PAGES); tab = t[(t.indexOf(tab) + (key === "r1" ? 1 : t.length - 1)) % t.length]; render(); $(`[data-tab=${tab}]`).focus(); }
+}
+document.addEventListener("pointerdown", () => document.body.classList.remove("pad"));
+
+/* ---------- messages from Android ---------- */
+
+window.onNative = (type, data) => {
+  if (type === "pad") return pad(data);
+  if (type === "back") {
+    if (layer.classList.contains("open")) { if (closeSheet) closeSheet(); return; }
+    if (dashHere) return ACT.closeDash();
+    return Native.close();
+  }
+  if (type === "sync") {
+    const was = running();
+    D = load(); N = JSON.parse(Native.state());
+    if (isDash && was !== running()) { page = ""; hudOff = false; demo = 0; }
+    if (!layer.classList.contains("open") || isDash) render();
+    return;
+  }
+  if (type === "cmd") { if (data === "go" && !layer.classList.contains("open")) go(); return; }
+  if (type === "car") { if (!isDash && !dashHere) return; demo = 0; live = data; liveAt = Date.now(); if (page === "run" && !hudOff) drawCluster(data); return; }
+  if (type === "engine") {
+    const bar = $(".bar.engine i", layer), was = N.engine.ready;
+    N = JSON.parse(Native.state());
+    if (N.engine.ready && !was) { if (bar) shut(); render(); return toast("Ready to race"); }
+    if (N.engine.error) return engineSheet();
+    if (bar) bar.style.width = Math.max(2, N.engine.progress) + "%";
+    return;
+  }
+  if (type === "progress") {
+    const i = $(".bar i", layer);
+    if (!i) return progress();
+    if (data.what) $("#pw").textContent = data.what + " " + (importing ? TITLE[importing] : "your build");
+    i.style.width = (data.total ? data.done / data.total * 100 : 0) + "%";
+    $("#pt").textContent = (data.done / 1e9).toFixed(1) + " of " + (data.total / 1e9).toFixed(1) + " GB. Keep the app open.";
+    return;
+  }
+  if (type === "itch") { shut(); refresh(); return data ? tell("itch.io", data) : toast(N.itch.alpha.update || N.itch.prologue.update ? "Update ready" : "itch.io is up to date"); }
+  if (type === "news") { N = JSON.parse(Native.state()); if (!layer.classList.contains("open") && !dashHere) render(); if (data && tab === "news") toast(data); return; }
+  if (type === "itchQuiet") { if (!layer.classList.contains("open")) refresh(); return; }
+  if (type === "imported") { importing = null; shut(); D.current = data; save(); refresh(); return toast(TITLE[data] + " imported"); }
+  if (type === "importError") { importing = null; shut(); refresh(); return data ? tell("Import failed", data) : toast("Import stopped"); }
+  if (type === "resume") {
+    D = load(); N = JSON.parse(Native.state());
+    if (!isDash && !dashHere) endRun();
+    render();
+    if (!isDash && !dashHere && D.run && !D.run.asked && Date.now() - D.run.at > 8000 && !layer.classList.contains("open")) askRun();
+  }
+};
+if (isDash) setInterval(refresh, 10000); else setInterval(() => { if (dashHere) refresh(); }, 10000);
+render();
+if (N.busy && !isDash) progress();
+if (N.itch.user && !isDash && !N.busy && Date.now() - N.itch.checked > 6 * 3600e3) Native.itchCheck(true);
+if (!isDash && Date.now() - N.newsAt > 3600e3) Native.newsFetch();
+setInterval(() => { const c = $(".clock"); if (c && c.textContent !== clock()) c.textContent = clock(); }, 5000);
+if (!isDash && D.dash && N.displays > 1) Native.companion(true);
+if (!isDash && !N.engine.ready) N.engine.progress < 0 ? beginSetup() : engineSheet();
+/* Quitting a game restarts the app, so a run that was still going is over by the time this loads. */
+if (!isDash && running() && !N.playing) { endRun(true); render(); if (N.engine.ready && !D.run.asked && Date.now() - D.run.at > 8000) askRun(); }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="RunnersTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/runners_black</item>
+        <item name="android:statusBarColor">@color/runners_black</item>
+        <item name="android:navigationBarColor">@color/runners_black</item>
+    </style>
+    <color name="runners_black">#FF050706</color>
+</resources>

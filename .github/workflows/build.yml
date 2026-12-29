@@ -1,0 +1,112 @@
+name: Build Runners Dual Screen
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Interface tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" shots && npm --prefix "$RUNNER_TEMP/pw" i playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node runners-test/shots.js shots
+      - name: Import, itch.io and news tests
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/json.jar" https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          D=app/src/main/java/com/thorgarage/launcher; mkdir -p "$RUNNER_TEMP/c"
+          javac -d "$RUNNER_TEMP/c" -cp "$RUNNER_TEMP/json.jar" $D/Core.java $D/Itch.java $D/News.java runners-test/T.java runners-test/ItchTest.java
+          java -cp "$RUNNER_TEMP/c:$RUNNER_TEMP/json.jar" T
+          java -cp "$RUNNER_TEMP/c:$RUNNER_TEMP/json.jar" com.thorgarage.launcher.ItchTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: interface-screenshots, path: shots }
+
+  apk:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17', cache: gradle }
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ludashi-ci-tools
+          key: native-tools-${{ runner.os }}-${{ hashFiles('.github/scripts/prepare-native-tools.sh') }}
+      - name: Prepare native tools
+        run: bash .github/scripts/prepare-native-tools.sh
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: aarch64-linux-android }
+      - run: bash .github/scripts/prepare-steam-launcher.sh
+      - run: bash .github/scripts/prepare-gradle.sh
+      - name: Signing key
+        env:
+          KEY: ${{ secrets.RUNNERS_KEYSTORE_B64 }}
+          PASS: ${{ secrets.RUNNERS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEY" ] || [ -z "$PASS" ]; then echo "::error::Add the RUNNERS_KEYSTORE_B64 and RUNNERS_KEY_PASSWORD secrets under Settings, Secrets and variables, Actions."; exit 1; fi
+          printf %s "$KEY" | base64 -d > "$RUNNER_TEMP/key.jks"
+      - name: Build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUNNERS_KEYSTORE: ${{ runner.temp }}/key.jks
+          RUNNERS_KEY_PASSWORD: ${{ secrets.RUNNERS_KEY_PASSWORD }}
+        run: >-
+          bash gradlew assembleRelease --no-daemon --max-workers=2
+          -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
+          -Pkotlin.compiler.execution.strategy=in-process --no-configuration-cache --stacktrace
+      - name: Check what's inside
+        run: |
+          set -euo pipefail
+          mkdir -p dist && cp app/build/outputs/apk/release/app-release.apk dist/Runners-Dual-Screen.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify dist/Runners-Dual-Screen.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/Runners-Dual-Screen.apk | grep -E "^package|launchable-activity"
+          python3 - <<'PY'
+          import zipfile
+          n=zipfile.ZipFile("dist/Runners-Dual-Screen.apk").namelist()
+          for f in ["assets/imagefs.tar.zst","assets/proton-11.0-7-arm64ec.tar.zst","assets/graphics_driver/adrenotools-turnip27.0.0.tzst","assets/runners/index.html","lib/arm64-v8a/libwinlator.so"]: assert f in n, "missing "+f
+          assert not [x for x in n if x.endswith((".jks",".p12",".keystore"))]
+          print("everything is in the one APK")
+          PY
+      - uses: actions/upload-artifact@v4
+        with: { name: Runners-Dual-Screen, path: dist/Runners-Dual-Screen.apk, compression-level: 0, if-no-files-found: error }
+
+  emulator:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Runners-Dual-Screen }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Open the app on two screens
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 14G
+          script: bash runners-test/emulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: emulator-results, path: emulator-out }
