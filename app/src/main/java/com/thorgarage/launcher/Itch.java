@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
 public final class Itch {
     public static final class Upload {
         public String id, name, date, keyId = "";
+        /** Set for a plain public file, which needs no key. */
+        String url;
         public long size;
         /** Changes whenever the developer uploads something new. */
         public String signature() { return id + "/" + date + "/" + size; }
@@ -60,7 +62,7 @@ public final class Itch {
             try {
                 int code = c.getResponseCode();
                 if (code >= 301 && code <= 308) { url = new URL(new URL(url), c.getHeaderField("Location")).toString(); continue; }
-                if (code != 200) throw new IOException("The news site answered " + code + ".");
+                if (code != 200) throw new IOException(new URL(url).getHost() + " answered " + code + ". Try again later.");
                 return text(c.getInputStream());
             } finally { c.disconnect(); }
         }
@@ -179,19 +181,19 @@ public final class Itch {
     }
 
     private void fetch(Upload u, File part, Core.Progress p) throws IOException {
-        String url = api + "/uploads/" + u.id + "/download" + query(u.keyId);
+        String url = u.url != null ? u.url : api + "/uploads/" + u.id + "/download" + query(u.keyId), site = u.url != null ? "GitHub" : "itch.io";
         for (int hop = 0; hop < 6; hop++) {
-            if (checkHttps && !url.startsWith("https://")) throw new IOException("itch.io pointed to an unsafe address.");
+            if (checkHttps && !url.startsWith("https://")) throw new IOException(site + " pointed to an unsafe address.");
             long have = part.length();
             HttpURLConnection c = connect(url);
             // The key only ever goes to itch.io, not to the file server it redirects to.
-            if (url.startsWith(api + "/")) c.setRequestProperty("Authorization", "Bearer " + key);
+            if (u.url == null && url.startsWith(api + "/")) c.setRequestProperty("Authorization", "Bearer " + key);
             c.setRequestProperty("Accept-Encoding", "identity");
             if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
             try {
                 int code = c.getResponseCode();
                 if (code >= 301 && code <= 308) { url = new URL(new URL(url), c.getHeaderField("Location")).toString(); continue; }
-                if (code == 401 || code == 403) throw new NoAccess();
+                if (u.url == null && (code == 401 || code == 403)) throw new NoAccess();
                 if (code == 416) { part.delete(); throw new IOException("The file changed."); }
                 if (code != 200 && code != 206) throw new IOException("The server answered " + code + ".");
                 boolean resume = code == 206;
@@ -210,6 +212,6 @@ public final class Itch {
                 return;
             } finally { c.disconnect(); }
         }
-        throw new IOException("itch.io redirected too many times.");
+        throw new IOException(site + " redirected too many times.");
     }
 }

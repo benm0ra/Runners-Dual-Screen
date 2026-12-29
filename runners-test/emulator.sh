@@ -66,4 +66,27 @@ grep -q "ProcessHelper: Process started" $O/log.txt && say "the engine got as fa
 adb shell dumpsys activity processes | grep -i "anr" | head -5; grep -i "ANR in $P" $O/log.txt && BAD=1
 adb shell "ls $DATA/no_backup/saves/alpha" | grep -q "save.zip" && say "progress was backed up when the game closed" || { echo "::error::No save backup."; adb shell "grep saveNote $X"; BAD=1; }
 sleep 10; expect "back in the launcher after the game" "MainActivity DashActivity"
+
+say "updating the app from inside"
+adb shell "grep -o 'update.checked[^/]*' $X" | grep -q 'value="[1-9]' && say "it asked the real GitHub page for a newer version" || { echo "::error::The update check didn't finish."; adb shell cat $X | cut -c1-600; BAD=1; }
+# stands in for a finished download: this same APK, listed as version 9.9
+adb shell am force-stop $P
+C=/sdcard/Android/data/$P/cache/upstream-update; adb shell mkdir -p $C; adb push Runners-Dual-Screen.apk $C/runners-9.9-alpha.apk > /dev/null
+adb shell "chown -R \$(stat -c %u $DATA/files) $C; chmod -R 777 $C" 2>/dev/null
+SIZE=$(stat -c %s Runners-Dual-Screen.apk)
+adb shell "sed 's#<string name=\"update\">[^<]*</string>##; s#</map>#<string name=\"update\">{\&quot;version\&quot;:\&quot;9.9-alpha\&quot;,\&quot;size\&quot;:$SIZE}</string></map>#' $X > /data/local/tmp/g.xml && cat /data/local/tmp/g.xml > $X"
+adb shell appops set $P REQUEST_INSTALL_PACKAGES allow
+WAS=$(adb shell dumpsys package $P | grep lastUpdateTime)
+adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity > /dev/null; sleep 15
+adb shell input -d 0 tap 1805 75; sleep 2; adb exec-out screencap -p > $O/update.png; adb shell input -d 0 tap 1425 492; sleep 10
+adb exec-out screencap -p > $O/installer.png
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null; adb shell cat /sdcard/ui.xml > $O/ui.xml
+B=$(grep -oiE 'text="(update|install)"[^>]*bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' $O/ui.xml | tail -1 | grep -oE '[0-9]+,[0-9]+' | tr '\n,' '  ')
+if [ -n "$B" ]; then set -- $B; say "Android's installer opened"; adb shell input -d 0 tap $((($1+$3)/2)) $((($2+$4)/2)); else
+  echo "::error::Android's installer didn't open."; BAD=1; adb shell dumpsys activity activities | grep -E "ResumedActivity|topResumed"; adb shell "ls -l $C; grep -o 'name=\"update\">[^<]*' $X"; grep -oE 'text="[^"]+"' $O/ui.xml | head -20; fi
+NOW=$WAS; for i in $(seq 1 24); do sleep 5; NOW=$(adb shell dumpsys package $P | grep lastUpdateTime); [ -n "$NOW" ] && [ "$NOW" != "$WAS" ] && break; done
+if [ -n "$NOW" ] && [ "$NOW" != "$WAS" ]; then say "the app was replaced"; else echo "::error::The app wasn't replaced. $NOW"; BAD=1; fi
+adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity > /dev/null; sleep 15
+expect "after the update" "MainActivity DashActivity"
+adb shell "grep -q alpha.exePath $X && ls $DATA/no_backup/saves/alpha/*save.zip && ls -d $DATA/files/imagefs/home/xuser-1" > /dev/null && say "games, saves and setup are still there" || { echo "::error::The update lost something."; BAD=1; }
 [ -z "$BAD" ]

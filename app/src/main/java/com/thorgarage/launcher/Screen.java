@@ -283,6 +283,39 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
         if (all != null) for (File f : all) if (f.getName().startsWith(kind) && (keep == null || !f.getName().startsWith(keep))) f.delete();
     }
 
+    private File updateDir() {
+        File cache = getExternalCacheDir();
+        return new File(cache != null ? cache : getCacheDir(), "upstream-update"); // a folder the installer is allowed to read
+    }
+
+    /** The newer version found by the last check, or null. */
+    private JSONObject latest() {
+        try {
+            JSONObject u = new JSONObject(prefs().getString("update", ""));
+            return Updates.compare(u.getString("version"), version()) > 0 ? u : null;
+        } catch (JSONException e) { return null; }
+    }
+
+    private boolean updateReady(JSONObject u) { return Updates.file(updateDir(), u).length() == u.optLong("size"); }
+
+    private JSONObject updateState() throws JSONException {
+        JSONObject u = latest(), o = new JSONObject().put("current", version()).put("checked", prefs().getLong("update.checked", 0)).put("version", "");
+        return u == null ? o : o.put("version", u.optString("version")).put("size", u.optLong("size")).put("notes", u.optString("notes")).put("ready", !busy && updateReady(u));
+    }
+
+    /** Android refuses these too, but with a message that doesn't say why. */
+    @SuppressWarnings("deprecation")
+    private String wrongApp(File apk) throws Exception {
+        android.content.pm.PackageManager pm = getPackageManager();
+        android.content.pm.PackageInfo mine = pm.getPackageInfo(getPackageName(), android.content.pm.PackageManager.GET_SIGNATURES),
+            next = pm.getPackageArchiveInfo(apk.getPath(), android.content.pm.PackageManager.GET_SIGNATURES);
+        if (next == null) return "Android can't read the update. Try again.";
+        if (!mine.packageName.equals(next.packageName) || next.versionCode <= mine.versionCode) return "That release can't update this app.";
+        if (next.signatures != null && next.signatures.length > 0 && !java.util.Arrays.equals(mine.signatures, next.signatures))
+            return "That release is signed with a different key, so Android won't install it over this one.";
+        return null;
+    }
+
     static String network(IOException e) {
         if (e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException || e instanceof java.net.SocketTimeoutException)
             return "Couldn't reach itch.io. Check the internet connection.";
@@ -425,7 +458,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 .put("temp", b.getIntExtra("temperature", 0) / 10.0)
                 .put("charging", b.getIntExtra("plugged", 0) != 0);
             return o.put("builds", builds).put("battery", bat).put("playing", playing).put("phoneClosed", phoneClosed).put("engine", new JSONObject().put("ready", engineReady()).put("progress", Engine.progress).put("error", Engine.error))
-                .put("storage", hasStorage()).put("displays", displays().length).put("busy", busy).put("itch", itchState()).put("newsAt", prefs().getLong("news.at", 0))
+                .put("update", updateState()).put("storage", hasStorage()).put("displays", displays().length).put("busy", busy).put("itch", itchState()).put("newsAt", prefs().getLong("news.at", 0))
                 .put("track", track().isFile() ? prefs().getString("track", "Your track") : getResources().getIdentifier("menu", "raw", getPackageName()) != 0 ? "Built-in beat" : "").toString();
         }
 
@@ -719,6 +752,73 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 if (stopped || error != null) post("importError", error); else post("imported", kind);
             } }).start();
             runOnUiThread(new Runnable() { public void run() { if (live != null) live.keepAwake(); } });
+        }
+
+        // ---- updates of this app, from its GitHub Releases page
+        @JavascriptInterface public void updateCheck(final boolean quiet) {
+            final SharedPreferences p = prefs();
+            final String mine = version();
+            new Thread(new Runnable() { public void run() {
+                String error = null;
+                try {
+                    JSONObject u = Updates.newest(Itch.publicPage(Updates.API), mine);
+                    p.edit().putString("update", u == null ? "" : u.toString()).putLong("update.checked", System.currentTimeMillis()).apply();
+                } catch (IOException e) { error = network(e); }
+                catch (Exception e) { error = "GitHub sent an answer this app doesn't understand."; }
+                post(quiet ? "updateQuiet" : "update", error);
+            } }).start();
+        }
+
+        @JavascriptInterface public void updateDownload() {
+            final JSONObject u = latest();
+            if (busy || playing || u == null) return;
+            busy = true;
+            cancel = false;
+            new Thread(new Runnable() { public void run() {
+                String error = null;
+                boolean stopped = false;
+                try {
+                    File dir = updateDir(), apk = Updates.file(dir, u);
+                    if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Couldn't create the download folder.");
+                    clearDownloads(dir, "runners-", apk.getName()); // leftovers of other versions
+                    long size = u.optLong("size"), got = 0, free = dir.getUsableSpace();
+                    File[] have = dir.listFiles();
+                    if (have != null) for (File f : have) got = Math.max(got, f.length());
+                    long need = Math.max(0, size - got) + size + 300L * 1024 * 1024; // the file, plus the copy Android makes to install it
+                    if (free < need) throw new IOException(String.format(Locale.US, "The update needs %.1f GB free and you have %.1f GB.", need / 1e9, free / 1e9));
+                    Updates.download(u, apk, progress("Downloading the update"), progress("Checking the update"));
+                    error = wrongApp(apk);
+                    if (error != null) apk.delete();
+                } catch (Core.Cancelled e) { stopped = true; }
+                catch (IOException e) { error = network(e); }
+                catch (Exception e) { error = readable(e); }
+                busy = false;
+                if (stopped || error != null) post("updateError", error); else post("updateReady", null);
+            } }).start();
+            runOnUiThread(new Runnable() { public void run() { if (live != null) live.keepAwake(); } });
+        }
+
+        @JavascriptInterface public boolean canInstall() { return getPackageManager().canRequestPackageInstalls(); }
+
+        /** Hands the checked file to Android's own installer. Returns "allow" when Android first needs permission for that. */
+        @JavascriptInterface public String updateInstall() {
+            JSONObject u = latest();
+            if (u == null || playing || !updateReady(u)) return "The update isn't ready. Download it again.";
+            try {
+                if (!canInstall()) {
+                    startActivity(new Intent("android.settings.MANAGE_UNKNOWN_APP_SOURCES", Uri.parse("package:" + getPackageName())));
+                    return "allow";
+                }
+                Uri file = androidx.core.content.FileProvider.getUriForFile(Screen.this, getPackageName() + ".tileprovider", Updates.file(updateDir(), u));
+                startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(file, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                return "";
+            } catch (Exception e) { return "Android couldn't open its installer. " + readable(e); }
+        }
+
+        /** Once the new version runs, its download is only taking up space. */
+        @JavascriptInterface public void updateTidy() {
+            if (busy || latest() != null) return;
+            new Thread(new Runnable() { public void run() { clearDownloads(updateDir(), "runners-", null); } }).start();
         }
 
         /** Only these addresses can be opened from the page. */

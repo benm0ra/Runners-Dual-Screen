@@ -316,7 +316,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
             item("about-title") { SectionTitle(uiStr(R.string.ui_about)) }
             item("app-updates") {
                 NavigationRow(Icons.Outlined.Refresh, uiStr(R.string.ui_app_updates), uiStr(R.string.ui_check_for_upstream_updates)) {
-                    activity?.let { com.winlator.cmod.core.UpstreamUpdates.show(it) }
+                    activity?.let { android.widget.Toast.makeText(it, "Updates are in the launcher, under Setup", android.widget.Toast.LENGTH_LONG).show() }
                 }
             }
             item("about") {

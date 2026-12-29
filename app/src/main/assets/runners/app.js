@@ -6,7 +6,7 @@ const KINDS = ["alpha", "prologue"], TITLE = { alpha: "Private Alpha", prologue:
 const isDash = location.hash === "#dash";
 let N = JSON.parse(Native.state());          // what the phone side knows
 let D = load();                               // what we remember
-let tab = "profiles", dashHere = false, part = "", expOpen = false, demo = 0, live = null, liveAt = 0, page = "", hudOff = false, closeSheet = null, importing = null;
+let tab = "profiles", dashHere = false, part = "", allowing = false, expOpen = false, demo = 0, live = null, liveAt = 0, page = "", hudOff = false, closeSheet = null, importing = null;
 
 function load() {
   let d = {};
@@ -129,7 +129,7 @@ const PAGES = {
   },
   setup() {
     const p = setupPart();
-    return `<div class="seg parts" role="group" aria-label="Setup sections">${[["game", "Game"], ["saves", "Saves"], ["screens", "Screens"], ["help", "Help"]].map(([k, l]) => `<button data-part="${k}" aria-pressed="${p === k}">${l}</button>`).join("")}</div>` + SETUP[p]();
+    return `<div class="seg parts" role="group" aria-label="Setup sections">${[["game", "Game"], ["saves", "Saves"], ["screens", "Screens"], ["help", "Help"]].map(([k, l]) => `<button data-part="${k}" aria-pressed="${p === k}">${l}</button>`).join("")}</div>` + updateCard() + SETUP[p]();
   }
 };
 /* After a bad run, Setup opens on Help. */
@@ -162,6 +162,7 @@ const SETUP = {
   help() {
     return `<div class="step"><h3>If a build won't run well</h3><p class="note">Say what went wrong and get the next thing to try.</p><div class="row"><button class="btn main" data-act="rate">Get help with the last run</button></div></div>
       <div class="step"><h3>Ask someone else</h3><p class="note">The report lists your Thor, build and tune, plus the log of the last launch. It's also saved in RunnersDualScreen/logs.</p><div class="row"><button class="btn" data-act="report">Copy report</button></div></div>
+      <div class="step"><h3>App version</h3><p class="note">${esc(N.update.current)}. ${N.update.version ? "Version " + esc(N.update.version) + " is available." : N.update.checked ? "No newer version when last checked, " + esc(when(N.update.checked)) + "." : "Not checked yet."}</p><div class="row"><button class="btn" data-act="updateCheck">Check for app updates</button></div></div>
       <div class="step"><h3>Advanced</h3><p class="note">Touch controls and other options live in the Winlator engine that runs the games.</p><div class="row"><button class="btn" data-act="engineSettings">Open engine settings</button></div></div>`;
   }
 };
@@ -176,6 +177,16 @@ function slotMenu(n) {
     if (i === 1) saveWork("export", n);
     if (i === 2) choose("Overwrite " + name + "?", "The copy in this slot is replaced with your progress now. This can't be undone.", ["Keep it", "Overwrite"], j => { if (j) saveWork("backup", n, s.label); });
   });
+}
+
+function updateCard() {
+  const u = N.update;
+  return !u.version ? "" : `<div class="step"><h3>Version ${esc(u.version)} is out</h3><p class="note">${u.ready ? "It's downloaded and checked. Your games, tunes and saves stay as they are." : "You have " + esc(u.current) + "."}</p><div class="row"><button class="btn main" data-act="update">${u.ready ? "Install it" : "Update the app"}</button></div></div>`;
+}
+function updateInstall() {
+  const r = Native.updateInstall();
+  allowing = r === "allow"; // Android's settings page is open now. Carry on when the person comes back.
+  if (r && !allowing) tell("Couldn't install the update", r);
 }
 
 function itchLine() {
@@ -207,7 +218,7 @@ function render() {
   render.build = D.current;
   const names = { profiles: firstRun() ? "Start" : "Profiles", picture: "Picture", speed: "Speed", news: "News", setup: "Setup" };
   app.innerHTML = sign() + `<main class="side"><div class="tabs" role="tablist">` +
-    Object.entries(names).map(([k, l]) => `<button role="tab" id="tab-${k}" aria-controls="panel" data-tab="${k}" aria-selected="${tab === k}">${l}${k === "news" && fresh ? `<u aria-label="new posts"></u>` : ""}</button>`).join("") +
+    Object.entries(names).map(([k, l]) => `<button role="tab" id="tab-${k}" aria-controls="panel" data-tab="${k}" aria-selected="${tab === k}">${l}${k === "news" && fresh ? `<u aria-label="new posts"></u>` : k === "setup" && N.update.version ? `<u aria-label="app update"></u>` : ""}</button>`).join("") +
     `</div><div class="body" id="panel" role="tabpanel" aria-labelledby="tab-${tab}"><h2 class="vh">${names[tab]}</h2>${PAGES[tab]()}</div></main>`;
   if (render.tab === tab) { $(".body").scrollTop = keep || 0; }
   app.scrollTop = page; edges();
@@ -395,7 +406,7 @@ function checked(info, path, zip) {
   info.kind ? go(info.kind) : choose("Which build is this?", "", [TITLE.alpha, TITLE.prologue], i => go(KINDS[i]));
 }
 function progress() {
-  sheet(`<h2 id="pw">Importing ${importing ? TITLE[importing] : "your build"}</h2><div class="bar"><i></i></div><p id="pt" class="note">Starting. Keep the app open.</p><div class="row"><button class="btn" data-s="0">Stop import</button></div>`, null);
+  sheet(`<h2 id="pw">Importing ${importing ? TITLE[importing] : "your build"}</h2><div class="bar"><i></i></div><p id="pt" class="note">Starting. Keep the app open.</p><div class="row"><button class="btn" data-s="0">Stop</button></div>`, null);
   layer.onpick = () => { Native.cancelImport(); $("#pt").textContent = "Stopping"; };
 }
 
@@ -555,6 +566,15 @@ const ACT = {
   autoGo() { go(true); },
   autoStop() { if (!D.auto) return; if (D.auto.runs.some(r => r.kept)) return autoFinish(); D.auto = null; save(); render(); toast("Auto Tune stopped"); },
   sampleStart() { Native.sampleStart(); renderDash(); }, quitGame() { Native.quitGame(); toast("Closing the game"); },
+  updateCheck() { working("Checking GitHub"); Native.updateCheck(false); },
+  update() {
+    const u = N.update;
+    if (N.busy) return progress();
+    if (running() || N.playing) return toast("Quit the game first");
+    if (u.ready) return updateInstall();
+    sheet(`<h2>Update to ${esc(u.version)}?</h2><div class="scroll">${u.notes ? u.notes.split("\n").map(l => `<p>${esc(l)}</p>`).join("") : ""}<p class="note">${Math.round(u.size / 1e6)} MB from this app's GitHub page. Use Wi-Fi and keep the app open. Your games, tunes and saves stay as they are.</p></div><div class="row"><button class="btn main" data-s="0">Download</button><button class="btn" data-s="1">Not now</button></div>`);
+    layer.onpick = i => { shut(); if (+i === 0) { importing = null; progress(); $("#pw").textContent = "Downloading the update"; Native.updateDownload(); } };
+  },
   go() { go(); }, share() { Native.copy(tuneToText(profileName(tune(), D.saved), tune())); toast("Tune copied"); },
   paste() {
     const t = textToTune(Native.paste());
@@ -679,13 +699,17 @@ window.onNative = (type, data) => {
     const i = $(".bar:not(.engine) i", layer);
     if (!i && $(".bar.engine", layer)) return;
     if (!i) return progress();
-    if (data.what) $("#pw").textContent = data.what + " " + (importing ? TITLE[importing] : "your build");
+    if (data.what) $("#pw").textContent = / update$/.test(data.what) ? data.what : data.what + " " + (importing ? TITLE[importing] : "your build");
     i.style.width = (data.total ? data.done / data.total * 100 : 0) + "%";
     $("#pt").textContent = (data.done / 1e9).toFixed(1) + " of " + (data.total / 1e9).toFixed(1) + " GB. Keep the app open.";
     return;
   }
   if (type === "itch") { shut(); refresh(); return data ? tell("itch.io", data) : toast(N.itch.alpha.update || N.itch.prologue.update ? "Update ready" : "itch.io is up to date"); }
   if (type === "news") { N = JSON.parse(Native.state()); if (!layer.classList.contains("open") && !dashHere) render(); if (data && tab === "news") toast(data); return; }
+  if (type === "update") { shut(); refresh(); return data ? tell("Couldn't check for updates", data) : N.update.version ? ACT.update() : toast("You have the latest version"); }
+  if (type === "updateQuiet") { const had = N.update.version; N = JSON.parse(Native.state()); if (!layer.classList.contains("open") && !dashHere) render(); if (N.update.version && !had) toast("Version " + N.update.version + " is out. See Setup"); return; }
+  if (type === "updateError") { shut(); refresh(); return data ? tell("The update stopped", data) : toast("Update stopped. It carries on from here next time"); }
+  if (type === "updateReady") { shut(); refresh(); return updateInstall(); }
   if (type === "saves") { if ($(".sheet", layer) && !$("#pw", layer)) shut(); refresh(); return data ? tell("Saves", data) : undefined; }
   if (type === "itchQuiet") { if (!layer.classList.contains("open")) refresh(); return; }
   if (type === "imported") { importing = null; shut(); D.current = data; save(); render.build = "none"; refresh(); return toast(TITLE[data] + " imported"); }
@@ -693,6 +717,7 @@ window.onNative = (type, data) => {
   if (type === "resume") {
     D = load(); N = JSON.parse(Native.state());
     if (!N.busy && $("#pw", layer)) shut();
+    if (allowing) { allowing = false; if (Native.canInstall()) { render(); return updateInstall(); } }
     if (!isDash && !dashHere) endRun();
     if (!isDash && D.dash && N.displays > 1) Native.companion(true, false); // it closes when you leave for another app
     render();
@@ -704,6 +729,9 @@ if (isDash) setInterval(refresh, 10000); else setInterval(() => { if (dashHere) 
 render();
 if (N.busy && !isDash) progress();
 if (N.itch.user && !isDash && !N.busy && Date.now() - N.itch.checked > 6 * 3600e3) Native.itchCheck(true);
+if (!isDash && !N.busy && Date.now() - N.update.checked > 6 * 3600e3) Native.updateCheck(true);
+if (!isDash && D.version !== N.update.current) { if (D.version) toast("Updated to " + N.update.current); D.version = N.update.current; save(); }
+if (!isDash && !N.update.version) Native.updateTidy();
 if (!isDash && Date.now() - N.newsAt > 3600e3) Native.newsFetch();
 setInterval(() => { const c = $(".clock"); if (c && c.textContent !== clock()) c.textContent = clock(); }, 5000);
 if (!isDash && D.dash && N.displays > 1) Native.companion(true, false);
