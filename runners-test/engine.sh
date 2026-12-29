@@ -70,10 +70,20 @@ O=/srv/com.winlator.cmod/out.txt
 export LINES_OUT=0
 one() { play "$1" "$OV
 $2" "$3"; echo "--- why"; grep -avE "loaddll|^\s+[0-9a-f]{8} +-?[0-9]" $O | grep -aE "Unhandled|Backtrace|^=>|^  [0-9]+ |err:|info:  (Game|DXVK|Found)|llvmpipe|exit|warn:" | awk '!s[$0]++' | cut -c1-170 | head -${N:-24}; }
-mkdir -p /srv/com.winlator.cmod/newlib; docker cp setup:$TX/lib/libc++_shared.so /srv/com.winlator.cmod/newlib/
-export WAIT=40 N=40; LIBS=/data/data/com.winlator.cmod/newlib:$I/usr/lib:/system/lib64:$TX/lib; one balanced '' ''; c=$(identify -format %k $W/balanced.png)
-echo "--- driver alone"; docker run --rm -e DISPLAY=127.0.0.1:7 --network host -v /srv/com.winlator.cmod:/data/data/com.winlator.cmod --entrypoint /system/bin/sh thorvk -c "VK_LOADER_DEBUG=error,warn VK_ICD_FILENAMES=$TX/share/vulkan/icd.d/lvp_icd.aarch64.json LD_LIBRARY_PATH=$LIBS $TX/bin/vulkaninfo --summary 2>&1 | grep -iE 'error|warn|cannot|deviceName|driverInfo' | head -12"
-if [ "$c" -le 40 ]; then LIBS=$TX/lib:$I/usr/lib:/system/lib64; one balanced-newlibs '' ''; c=$(identify -format %k $W/balanced-newlibs.png); fi
+LIBS=$TX/lib:$I/usr/lib:/system/lib64
+# Sound as the app does it (ALSA), with a silent output in place of the Thor's speakers.
+zstd -dc --long=31 $A/alsa.tzst | tar -x -C $R --no-same-owner --keep-directory-symlink; cat $R/usr/etc/alsa/conf.d/android_alsa.conf | head -30
+printf 'pcm.!default { type null }\nctl.!default { type null }\n' > $R/usr/etc/alsa/silent.conf; chmod -R a+rwX $R/usr/etc/alsa $R/usr/share/alsa $R/usr/lib/alsa-lib
+U=$R/home/xuser-1/.wine/user.reg; cp $U $W/user.reg.0
+audio() { cp $W/user.reg.0 $U; printf '\n[Software\\\\Wine\\\\Drivers] 1700000000\n"Audio"="%s"\n' "$1" >> $U; }
+SND="export ALSA_CONFIG_PATH=$I/usr/share/alsa/alsa.conf:$I/usr/etc/alsa/silent.conf ALSA_PLUGIN_DIR=$I/usr/lib/alsa-lib"
+OV="$OV
+$SND"
+c=0; colours() { c=$(identify -format %k $W/$1.png); }
+export WAIT=50 N=45
+audio alsa; one balanced '' ''; colours balanced
+[ "$c" -le 40 ] && { audio ''; one no-sound '' ''; colours no-sound; }
+[ "$c" -le 40 ] && { one no-audio-system 'export WINEDLLOVERRIDES="$WINEDLLOVERRIDES;mmdevapi="' ''; colours no-audio-system; }
 [ "$c" -le 40 ] && exit 0
 N=16
 export WAIT=45
