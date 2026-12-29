@@ -24,7 +24,9 @@ while True:
     all = nodes()
     slow = [b for t, b, p, _ in all if p == "android" and t == "Wait"] if any("responding" in t for t, *_ in all) else []
     if slow: # this emulator is slow, so wait like Android offers, but say so
-        print("::warning::" + all[0][0], flush=True); adb("shell", f"input -d 0 tap {(slow[0][0]+slow[0][2])//2} {(slow[0][1]+slow[0][3])//2}"); time.sleep(3); continue
+        print("::warning::" + all[0][0], flush=True)
+        print(adb("shell", """logcat -d | grep -E 'ANR in|Reason:|Load:|%.*(TOTAL|winlator|system_server|surfaceflinger|webview)' | tail -14; f=$(ls -t /data/anr/* | head -1); [ "$f" = "$(cat /data/local/tmp/lastanr)" ] || { echo $f > /data/local/tmp/lastanr; for th in main RenderThread CrRendererMain Chrome_InProcGp JavaBridge Chrome_InProcGpuThread; do sed -n "/^\\"$th\\"/,/^$/p" $f | head -32; done; }""")[:9000], flush=True)
+        adb("shell", f"input -d 0 tap {(slow[0][0]+slow[0][2])//2} {(slow[0][1]+slow[0][3])//2}"); time.sleep(3); continue
     hit = [(t, b) for t, b, _, on in all if on and want.fullmatch(t) and b[2] > b[0] and b[3] > b[1]]
     if hit: break
     if time.time() > end: print(f"   didn't find /{sys.argv[2]}/"); show(all); sys.exit(1)
