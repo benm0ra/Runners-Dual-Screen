@@ -112,7 +112,7 @@ jobs:
       - name: Open the app on two screens
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
+          api-level: 30 # this image can translate ARM apps; the Android 13 one can't
           target: google_apis
           arch: x86_64
           ram-size: 4096M

@@ -5,6 +5,7 @@ set -x
 P=com.winlator.cmod; mkdir -p emulator-out
 adb shell wm size 1920x1080; adb shell wm density 400
 adb shell settings put global overlay_display_devices 1240x1080/400
+adb shell getprop ro.product.cpu.abilist
 adb install -g Runners-Dual-Screen.apk || exit 1
 adb logcat -c
 adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity

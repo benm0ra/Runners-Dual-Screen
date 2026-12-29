@@ -1,3 +1,5 @@
+<img src="docs/icon.png" width="96" alt="">
+
 # Runners Dual Screen
 
 A launcher for playing Night-Runners (Prologue and Private Alpha) on the AYN Thor. One app: import your own copy and play, with a flip phone on the second screen.
