@@ -27,4 +27,3 @@ jobs:
           name: pictures
           path: |
             *.png
-            /srv/com.winlator.cmod/out.txt

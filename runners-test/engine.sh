@@ -67,5 +67,16 @@ G
 # the same overrides the app writes to the registry (WineUtils)
 OV='export WINEDLLOVERRIDES="d3d8,d3d9,d3d10,d3d10_1,d3d10core,d3d11,d3d12,d3d12core,dxgi=n,b"'
 WAIT=75 play balanced "$OV" ""
-tail -25 /srv/com.winlator.cmod/out.txt | cut -c1-220
+O=/srv/com.winlator.cmod/out.txt; more() { echo "--- crash"; grep -avE "loaddll|^\s+[0-9a-f]{8} +-?[0-9]" $O | cut -c1-200 | head -${1:-110}; }
+more 150
+echo "############ which part is it"
+export WAIT=30 LINES_OUT=0
+one() { play "$1" "$OV
+$2" "$3"; echo "--- why"; grep -avE "loaddll|^\s+[0-9a-f]{8} +-?[0-9]" $O | grep -aE "Unhandled|Backtrace|^=>|^  [0-9]+ |err:|info:  (Game|DXVK|Found|  )|exit" | cut -c1-170 | head -22; }
+one no-topology 'unset WINE_CPU_TOPOLOGY' ''
+one no-fakeinput "export LD_PRELOAD=$I/usr/lib/libshim.so:$I/usr/lib/libandroid-sysvshm.so" ''
+one strict 'export FEX_VECTORTSOENABLED=1 FEX_MEMCPYSETTSOENABLED=1 FEX_X87REDUCEDPRECISION=0 FEX_MULTIBLOCK=0' ''
+zstd -dc --long=31 $A/dxwrapper/dxvk-1.10.3.tzst | tar -x -C $D --no-same-owner
+one dxvk-1.10.3 '' ''
+OV=''; one wine-own-graphics 'export WINEDLLOVERRIDES="d3d11,dxgi,wined3d=b"' '-force-vulkan'
 exit 0
