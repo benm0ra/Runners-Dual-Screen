@@ -244,7 +244,7 @@ public final class Core {
 
     /** Winlator splits its command on these, so a folder containing them wouldn't start. */
     public static boolean pathIsLaunchable(String path) {
-        return !path.contains("wine ") && !Pattern.compile("[\"'`$&;|<>()\\\\=\\r\\n]").matcher(path).find();
+        return path.matches("\\p{ASCII}*") && !path.contains("wine ") && !Pattern.compile("[\"'`$&;|<>()\\\\=\\r\\n]").matcher(path).find();
     }
 
     public static String cleanDriver(String s) { return s.replaceAll("[;=\\r\\n]", "").trim(); }

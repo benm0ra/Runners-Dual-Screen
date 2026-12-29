@@ -255,7 +255,7 @@ const PHONE = {
     const s = tune(), n = posts()[0], now = profileName(s, D.saved), quick = (kept() ? [[{ name: "Custom" }, "c", ""]] : []).concat(D.saved.slice(0, 2).map((p, i) => [p, i, 1]), PROFILES.map((p, i) => [p, i, ""])).slice(0, 6);
     return `<h1>${TITLE[D.current]}</h1><p>${esc(summary(s))}</p>${N.itch[D.current].update ? `<p class="hot">Update ready. It's under Setup on the other screen.</p>` : ""}
       <div class="picks">${KINDS.map(k => `<button class="btn" data-build="${k}" aria-pressed="${D.current === k}">${TITLE[k]}</button>`).join("")}</div>
-      ${isDash && Native.hasMain() ? `<button class="btn call" data-act="phoneGo">${goLabel()}</button>` : ""}
+      ${isDash && Native.hasMain() && !running() ? `<button class="btn call" data-act="phoneGo">${goLabel()}</button>` : ""}
       <div class="picks three">${quick.map(([p, i, mine]) => `<button class="btn" data-prof="${i}" data-mine="${mine}" aria-pressed="${now === p.name}">${esc(p.name)}</button>`).join("")}</div>
       ${n ? `<button class="mail" data-post="0"><b>${esc(n.title)}</b></button>` : ""}`;
   },
@@ -273,7 +273,7 @@ const PHONE = {
       ${left ? `<p>Battery ${left}.</p>` : ""}<p class="say">"How's it running?"</p>${runButtons()}${away}`;
   },
   log() {
-    return `<h1>Runs</h1>` + (D.log.length ? D.log.map(l => `<div class="entry"><b>${TITLE[l.k]}, ${mm(l.mins)}</b><span>${esc(day(l.at))}. ${esc(l.tune)}. ${MARK[l.res] || "Not rated"}${l.used > 0 ? ", used " + l.used + "% battery" : ""}, ${Math.round(l.hot)}°C peak</span></div>`).join("") : `<p>Every race gets logged here with its tune, time, heat and battery use, so you can see which tune ran best.</p>${isDash && Native.hasMain() ? `<button class="btn call" data-act="phoneGo">${goLabel()}</button>` : ""}`);
+    return `<h1>Runs</h1>` + (D.log.length ? D.log.map(l => `<div class="entry"><b>${TITLE[l.k]}, ${mm(l.mins)}</b><span>${esc(day(l.at))}. ${esc(l.tune)}. ${MARK[l.res] || "Not rated"}${l.used > 0 ? ", used " + l.used + "% battery" : ""}, ${Math.round(l.hot)}°C peak</span></div>`).join("") : `<p>Every race gets logged here with its tune, time, heat and battery use, so you can see which tune ran best.</p>${isDash && Native.hasMain() && !running() ? `<button class="btn call" data-act="phoneGo">${goLabel()}</button>` : ""}`);
   },
   memo() { return `<h1>${TITLE[D.current]} memo</h1><button class="memo" data-act="memo" aria-label="Edit memo">${esc(D.memo[D.current] || "Tap to write. Parts to buy, gear ratios, who to race next.")}</button>`; }
 };
@@ -405,11 +405,12 @@ function go() {
   setTimeout(() => { c.className = ""; }, 1500);
 }
 function start() {
+  const before = D.run;
   D.run = { kind: D.current, at: Date.now(), asked: false, on: true, level: N.battery.level, hot: N.battery.temp };
   save();
   const err = Native.launch(D.current, JSON.stringify(tune()), D.dash && !N.phoneClosed, D.swap);
   if (err === "dash") { dashHere = true; page = "run"; render(); }
-  else if (err) { D.run = null; save(); tell("Couldn't start the game", err); }
+  else if (err) { D.run = before; save(); tell("Couldn't start the game", err); }
 }
 function askRun() {
   if (D.run) { D.run.asked = true; save(); }
@@ -436,6 +437,7 @@ function rated(result) {
   choose(a.text, result === "slow" ? "This is the next best thing to try. If it causes problems, say so after the next run and it's undone." : "Try this, then launch again.", [isDash || dashHere ? "Use next time" : "Apply and launch", "Apply only", "Not now"].filter((l, i) => !((isDash || dashHere) && i === 1)), i => {
     const dash = isDash || dashHere;
     if (i === (dash ? 1 : 2)) return;
+    const s = D.tunes[k], m = D.memory[k]; // the page may have reloaded its data while the question was open
     if (a.undo) { m.bad = (m.bad || []).concat(a.id); m.last = null; }
     else m.last = result === "slow" ? { id: a.id, before: pick(s, Object.keys(a.set)) } : null;
     Object.assign(s, a.set);
@@ -567,13 +569,14 @@ window.onNative = (type, data) => {
   if (type === "engine") {
     const bar = $(".bar.engine i", layer), was = N.engine.ready;
     N = JSON.parse(Native.state());
-    if (N.engine.ready && !was) { if (bar) shut(); render(); return toast("Ready to race"); }
+    if (N.engine.ready) { if (bar) shut(); render(); return was ? undefined : toast("Ready to race"); }
     if (N.engine.error) return engineSheet();
     if (bar) bar.style.width = Math.max(2, N.engine.progress) + "%";
     return;
   }
   if (type === "progress") {
-    const i = $(".bar i", layer);
+    const i = $(".bar:not(.engine) i", layer);
+    if (!i && $(".bar.engine", layer)) return;
     if (!i) return progress();
     if (data.what) $("#pw").textContent = data.what + " " + (importing ? TITLE[importing] : "your build");
     i.style.width = (data.total ? data.done / data.total * 100 : 0) + "%";
@@ -587,6 +590,7 @@ window.onNative = (type, data) => {
   if (type === "importError") { importing = null; shut(); refresh(); return data ? tell("Import failed", data) : toast("Import stopped"); }
   if (type === "resume") {
     D = load(); N = JSON.parse(Native.state());
+    if (!N.busy && $("#pw", layer)) shut();
     if (!isDash && !dashHere) endRun();
     if (!isDash && D.dash && N.displays > 1) Native.companion(true, false); // it closes when you leave for another app
     render();

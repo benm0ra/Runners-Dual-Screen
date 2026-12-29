@@ -39,28 +39,25 @@ launched() { adb shell "ls /sdcard/RunnersDualScreen/launch/" 2>/dev/null | grep
 applog() { adb logcat -d --pid="$(adb shell pidof $P | tr -d '\r')" | cut -c1-300 | grep -v "HostConnection\|EGL_emulation\|gralloc" | tail -${1:-60}; }
 expect() { local w; w=$(who); if [[ " $2 " == *" $w "* ]]; then say "$1: $w"; else echo "::error::$1: controls are with '$w', expected $2"; BAD=1; fi; }
 BAD=
+PID=$(adb shell pidof $P | tr -d "\r")
 expect "menu, untouched" "MainActivity"
 adb shell input -d 1 tap 620 22; sleep 2
 expect "menu, after touching the phone" "MainActivity DashActivity"
-adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb exec-out screencap -p > $O/ready.png; adb shell input keyevent KEYCODE_BUTTON_A; sleep 8
-if launched; then say "the controller launched the game"; else
-  echo "::error::The controller did nothing."; BAD=1; applog 60
-  adb shell input -d 0 tap 450 970; sleep 8; launched && say "touch launched the game" || { say "touch did nothing either"; applog 60; }
-fi
-sleep 5; expect "in game" "XServerDisplayActivity"
-adb shell input -d 1 tap 620 22; sleep 2
+adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb exec-out screencap -p > $O/ready.png; adb shell input keyevent KEYCODE_BUTTON_A
+# This emulator can't run the engine's ARM libraries, so the game screen closes by itself after about 9 seconds. Everything is checked before that.
+for i in $(seq 1 30); do [ "$(who)" = XServerDisplayActivity ] && break; sleep .3; done
+expect "in game" "XServerDisplayActivity"
+adb shell input -d 1 tap 620 22; sleep .6
 expect "in game, after touching the phone" "XServerDisplayActivity"
-adb shell input -d 1 tap 1085 1020; sleep 2; adb shell input -d 1 tap 600 500; sleep 4
+adb shell "input -d 1 tap 1085 1020; sleep .4; input -d 1 tap 600 500"; sleep 1.2
 expect "writing a memo" "DashActivity"
-adb shell input keyevent KEYCODE_BACK; sleep 2; [ "$(who)" = DashActivity ] && { adb shell input keyevent KEYCODE_BACK; sleep 2; }
+adb shell input keyevent KEYCODE_BACK; sleep 1; [ "$(who)" = DashActivity ] && { adb shell input keyevent KEYCODE_BACK; sleep .8; }
 expect "after the memo" "XServerDisplayActivity"
-RAN=; for i in $(seq 1 24); do sleep 10; adb shell "cat $GAME/it-ran.txt" 2>/dev/null | grep "Windows program ran" && { RAN=1; break; }; done
-adb exec-out screencap -p > $O/game.png
-crashed
-adb shell dumpsys activity activities > $O/activities-game.txt; grep -E "ResumedActivity|topResumed" $O/activities-game.txt
-adb shell "cat '/sdcard/RunnersDualScreen/launch/Night-Runners Private Alpha.desktop'"
-adb shell ps -A | grep -i "wine\|box64\|\.exe\|$P"
-grep -q "XServerDisplayActivity" $O/activities-game.txt || { echo "The game screen never opened."; applog 80; exit 1; }
-say "game screen opened"
-if [ -n "$RAN" ]; then say "the Windows program ran"; else echo "::warning::The game screen opened, but the Windows program didn't report back. This emulator may not be able to run it."; grep -i "wine\|box64\|fex\|guest\|exec\|winlator" $O/log.txt | tail -80; fi
+sleep 15
+adb logcat -d > $O/log.txt; crashed
+adb shell "cat '/sdcard/RunnersDualScreen/launch/Night-Runners Private Alpha.desktop'" || BAD=1
+grep "Runners \|cmd: \|Process started" $O/log.txt | cut -c1-400
+grep -q "ProcessHelper: Process started" $O/log.txt && say "the engine got as far as starting Windows" || { echo "::error::The engine never started Windows."; BAD=1; }
+adb shell dumpsys activity processes | grep -i "anr" | head -5; grep -i "ANR in $P" $O/log.txt && BAD=1
+sleep 10; expect "back in the launcher after the game" "MainActivity DashActivity"
 [ -z "$BAD" ]

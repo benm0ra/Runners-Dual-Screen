@@ -51,7 +51,9 @@ public class ImageFs {
 
     public int getVersion() {
         File imgVersionFile = getImgVersionFile();
-        return imgVersionFile.exists() ? Integer.parseInt(FileUtils.readLines(imgVersionFile).get(0)) : 0;
+        // An empty or damaged file means setup was cut off, so report that it still has to run.
+        try { return imgVersionFile.exists() ? Integer.parseInt(FileUtils.readLines(imgVersionFile).get(0).trim()) : 0; }
+        catch (RuntimeException e) { return 0; }
     }
 
     public String getFormattedVersion() {

@@ -1,4 +1,4 @@
-**This is an alpha.** It passes its automated tests and opens on a two-screen Android emulator, but it hasn't been confirmed on a real AYN Thor yet. Game speed, itch.io sign-in and live news are untested.
+**This is an alpha.** It passes its automated tests, including setup and a launch on a two-screen Android emulator, but it hasn't been confirmed on a real AYN Thor yet. Game speed, itch.io sign-in and live news are untested.
 
 Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, with a flip phone on the second screen. **It doesn't include the game.** Bring your own copy of the Prologue or Private Alpha.
 
@@ -6,6 +6,13 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 1. Download `Runners-Dual-Screen.apk` below (about 557 MB).
 2. If Winlator Ludashi is installed, uninstall it first, because both use the same app ID. That deletes its games and settings, so back up what you need.
 3. Install the APK, open it and follow the three steps. The first launch takes a few minutes to set up.
+
+### New in 1.2
+- Fixed the controller going dead, and the app closing, when the phone opened on the second screen. **If you have 1.1, replace it.**
+- A graphics driver that won't load no longer crashes the game. The app uses AYN's own driver instead.
+- Closing the game from Recents no longer blocks the next launch.
+- Downloads from itch.io survive low storage and short network drops.
+- Setup repairs itself if it was cut off or ran out of space.
 
 ### Known limits
 - The car cluster is a preview only. Live speed and RPM need a game mod that isn't made yet.

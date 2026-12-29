@@ -405,8 +405,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         String primaryDNS = "8.8.4.4";
         ConnectivityManager connectivityManager = (ConnectivityManager) context.getSystemService(Service.CONNECTIVITY_SERVICE);
         if (connectivityManager.getActiveNetwork() != null) {
-            ArrayList<InetAddress> dnsServers = new ArrayList<>(connectivityManager.getLinkProperties(connectivityManager.getActiveNetwork()).getDnsServers());
-            primaryDNS = dnsServers.get(0).toString().substring(1);
+            android.net.LinkProperties link = connectivityManager.getLinkProperties(connectivityManager.getActiveNetwork());
+            if (link != null && !link.getDnsServers().isEmpty()) // some VPNs and local-only Wi-Fi have none
+                primaryDNS = link.getDnsServers().get(0).getHostAddress();
         }
         execEnvVars.put("ANDROID_RESOLV_DNS", primaryDNS);
         execEnvVars.put("WINE_NEW_NDIS", "1");

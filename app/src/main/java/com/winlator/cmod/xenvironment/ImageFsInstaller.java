@@ -70,20 +70,21 @@ public abstract class ImageFsInstaller {
         return success;
     }
 
-    public static void installWineFromAssets(final DownloadProgressDialog dialog, final AppCompatActivity activity) {
+    public static boolean installWineFromAssets(final DownloadProgressDialog dialog, final AppCompatActivity activity) {
         String[] versions = activity.getResources().getStringArray(R.array.wine_entries);
         File rootDir = ImageFs.find(activity).getRootDir();
         final byte compressionRatio = 22;
 
         if (dialog != null) activity.runOnUiThread(() -> dialog.setMessage(R.string.installing_wine_files));
 
+        boolean complete = true;
         for (String version : versions) {
             File outFile = new File(rootDir, "opt/" + version);
             outFile.mkdirs();
             final long contentLength = (long)(FileUtils.getSize(activity, version + ".tar.zst") * (100.0f / compressionRatio));
             AtomicLong totalSizeRef = new AtomicLong();
 
-            TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, activity, version + ".tar.zst", outFile, (file, size) -> {
+            complete &= TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, activity, version + ".tar.zst", outFile, (file, size) -> {
                 if (size > 0) {
                     long totalSize = totalSizeRef.addAndGet(size);
                     final int progress = (int)(((float)totalSize / contentLength) * 100);
@@ -92,6 +93,7 @@ public abstract class ImageFsInstaller {
                 return file;
             });
          }
+        return complete;
     }
 
     public static void installDriversFromAssets(final DownloadProgressDialog dialog, final AppCompatActivity activity) {
@@ -193,8 +195,8 @@ public abstract class ImageFsInstaller {
                         return file;
                     });
 
+            if (success) success = installWineFromAssets(null, activity);
             if (success) {
-                installWineFromAssets(null, activity);
                 if (listener != null) activity.runOnUiThread(() -> listener.onProgress(88));
                 installDriversFromAssets(null, activity);
                 installOptionalGoldberg(activity);

@@ -849,6 +849,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     @Override
     public void onResume() {
         super.onResume();
+        com.thorgarage.launcher.Screen.gameInFront(this);
 
         if (!isInPictureInPictureMode()) {
             ProcessHelper.resumeAllWineProcesses();
@@ -1018,6 +1019,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             winlatorLogcatLogger = null;
         }
         if (taskManagerSidebar != null) taskManagerSidebar.stop();
+        // Swiped away in Recents while the launcher keeps this process alive: clean up as if the person had chosen Exit.
+        if (isFinishing() && environment != null && exiting.compareAndSet(false, true)) finishExitAfterSteam();
         if (ownsPrefixLease && environment == null && container != null) {
             com.winlator.cmod.core.ContainerSessionGate.stop(container.id);
             ownsPrefixLease = false;

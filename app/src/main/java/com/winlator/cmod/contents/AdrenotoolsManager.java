@@ -170,20 +170,27 @@ public class AdrenotoolsManager {
         return isFromResources;
     }
         
+    private boolean isComplete(String id, File dst) {
+        if (!new File(dst, "meta.json").isFile()) return false;
+        String library = getLibraryName(id);
+        return !library.isEmpty() && new File(dst, library).isFile();
+    }
+
     public boolean extractDriverFromResources(String adrenotoolsDriverId) {
         String src = "graphics_driver/adrenotools-" + adrenotoolsDriverId + ".tzst";
         boolean hasExtracted;
 
         File dst = new File(adrenotoolsContentDir, adrenotoolsDriverId);
-        if (dst.exists())
+        if (isComplete(adrenotoolsDriverId, dst))
             return true;
 
+        FileUtils.delete(dst); // half-unpacked from a setup that was cut off
         dst.mkdirs();
         Log.d("AdrenotoolsManager", "Extracting " + src + " to " + dst.getAbsolutePath());
         hasExtracted = TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, mContext, src, dst);
 
         if (!hasExtracted)
-            dst.delete();
+            FileUtils.delete(dst);
 
         return hasExtracted;
     }
@@ -193,15 +200,16 @@ public class AdrenotoolsManager {
         boolean hasExtracted;
 
         File dst = new File(adrenotoolsContentDir, adrenotoolsDriverId);
-        if (dst.exists())
+        if (isComplete(adrenotoolsDriverId, dst))
             return true;
 
+        FileUtils.delete(dst); // half-unpacked from a setup that was cut off
         dst.mkdirs();
         Log.d("AdrenotoolsManager", "Extracting " + src + " to " + dst.getAbsolutePath());
         hasExtracted = TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, mContext, src, dst, listener);
 
         if (!hasExtracted)
-            dst.delete();
+            FileUtils.delete(dst);
 
         return hasExtracted;
     }

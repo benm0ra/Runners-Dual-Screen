@@ -49,6 +49,10 @@ final class Engine {
         error = "";
         progress = 0;
         if (filesReady(a)) { makeContainer(a, changed); return; }
+        if (!new File(ImageFs.find(a).getRootDir(), "usr").isDirectory() && a.getFilesDir().getUsableSpace() < 3200L * 1024 * 1024) {
+            fail("Setup needs about 3 GB. Free up some space, then try again.", changed);
+            return;
+        }
         ImageFsInstaller.installFromAssetsSilently(a, new ImageFsInstaller.InstallationProgressListener() {
             @Override public void onProgress(int p) { progress = Math.min(97, p); changed.run(); }
             @Override public void onFinished(boolean ok) {
@@ -91,7 +95,10 @@ final class Engine {
             d.put("wineVersion", wine);
             OpenGLDriverDefaults.initialize(a, d);
             new ContainerManager(a).createContainerAsync(d, contents, new Callback<Container>() { @Override public void call(Container made) {
-                if (made == null) fail("Setup couldn't finish. Free up some space, then try again.", changed);
+                if (made == null) {
+                    ImageFs.find(a).getImgVersionFile().delete(); // unpack everything again next time, in case it was cut short
+                    fail("Setup couldn't finish. Free up some space, then try again.", changed);
+                }
                 else { progress = -1; changed.run(); }
             } });
         } catch (Exception e) { fail("Setup stopped: " + e.getMessage(), changed); }

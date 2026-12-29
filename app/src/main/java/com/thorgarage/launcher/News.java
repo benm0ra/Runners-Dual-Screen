@@ -27,8 +27,8 @@ final class News {
     static JSONArray fetch() throws IOException, JSONException {
         List<JSONObject> all = new ArrayList<JSONObject>();
         IOException error = null;
-        try { all.addAll(kickstarter(Itch.publicPage(KICKSTARTER))); } catch (IOException e) { error = e; }
-        try { all.addAll(steam(Itch.publicPage(STEAM))); } catch (IOException e) { error = e; }
+        try { all.addAll(kickstarter(Itch.publicPage(KICKSTARTER))); } catch (IOException e) { error = e; } catch (JSONException e) { error = new IOException("The news feed sent something unexpected."); }
+        try { all.addAll(steam(Itch.publicPage(STEAM))); } catch (IOException e) { error = e; } catch (JSONException e) { error = new IOException("The news feed sent something unexpected."); }
         if (all.isEmpty()) throw error != null ? error : new IOException("No posts found.");
         Collections.sort(all, new Comparator<JSONObject>() { public int compare(JSONObject a, JSONObject b) {
             return b.optString("date").compareTo(a.optString("date"));

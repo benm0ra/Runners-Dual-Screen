@@ -135,7 +135,7 @@
             android:taskAffinity="com.thorgarage.game"
             android:supportsPictureInPicture="true"
             android:screenOrientation="sensorLandscape"
-            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|density|navigation|locale|layoutDirection"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|density|navigation|locale|layoutDirection|uiMode|fontScale|colorMode|touchscreen"
             android:exported="false" />
 
         <activity

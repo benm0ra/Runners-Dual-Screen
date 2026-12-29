@@ -46,6 +46,11 @@ public class MainActivity extends Screen {
     @Override protected void onResume() {
         visible = true;
         super.onResume();
+        if (playing && here() != gameDisplay && gameTask() != null) { // still beside a running game, for example after sleep
+            keysPassBy(!editing);
+            if (!editing) giveControlsBack(100);
+            return;
+        }
         playing = false;
         keysPassBy(false);
         if (dash != null) dash.keysPassBy(false);
@@ -54,7 +59,7 @@ public class MainActivity extends Screen {
     /** Beside a running game, take the keys only while typing. */
     @Override void typing(boolean on) {
         if (playing) keysPassBy(!on);
-        if (on != playing) giveControlsBack(0); // the keyboard only opens on the screen with the controls
+        if (on) takeControls(); else if (playing) giveControlsBack(0);
     }
 
     @Override protected void onStop() {

@@ -225,7 +225,11 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
         };
     }
 
+    /** Half-unpacked files from a run that was cut off. They can be as big as the game and block the next try. */
+    static void clearUnfinished(String kind) { Core.delete(new File(managedDir(kind).getParentFile(), "." + kind + ".new")); }
+
     static Core.Game unpack(File zip, String kind) throws IOException {
+        clearUnfinished(kind);
         long need = Core.unpackedSize(zip) + 200L * 1024 * 1024, free = internal().getUsableSpace();
         if (free < need) throw new IOException(String.format(Locale.US, "Unpacking needs %.1f GB and you have %.1f GB free.", need / 1e9, free / 1e9));
         File parent = managedDir(kind).getParentFile();
@@ -272,6 +276,13 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
         } catch (IOException e) { return network(e); }
     }
 
+    String version() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; } }
+
+    static void clearDownloads(File dir, String kind, String keep) {
+        File[] all = dir.listFiles();
+        if (all != null) for (File f : all) if (f.getName().startsWith(kind) && (keep == null || !f.getName().startsWith(keep))) f.delete();
+    }
+
     static String network(IOException e) {
         if (e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException || e instanceof java.net.SocketTimeoutException)
             return "Couldn't reach itch.io. Check the internet connection.";
@@ -298,17 +309,37 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
         UI.postDelayed(new Runnable() { public void run() {
             if (dash != null && dash.editing) return;
             try {
-                boolean game = false;
-                for (android.app.ActivityManager.AppTask t : ((android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE)).getAppTasks()) {
-                    android.content.ComponentName top = t.getTaskInfo().topActivity;
-                    if (top != null && top.getClassName().equals(com.winlator.cmod.XServerDisplayActivity.class.getName())) game = true;
-                }
-                if (game) startActivity(new Intent(Screen.this, com.winlator.cmod.XServerDisplayActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), on(gameDisplay));
+                if (playing && gameTask() != null) startActivity(new Intent(Screen.this, com.winlator.cmod.XServerDisplayActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), on(gameDisplay));
                 else if (!playing && live != null && live.shown) startActivity(new Intent(Screen.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), on(live.here()));
             } catch (Exception e) { android.util.Log.w("Runners", "Couldn't hand the controls back", e); }
         } }, wait);
     }
-    private static volatile int gameDisplay;
+    static volatile int gameDisplay;
+    /** Which build the open game screen belongs to, or null if this process hasn't started one. */
+    private static volatile String openKind;
+
+    android.app.ActivityManager.AppTask gameTask() {
+        for (android.app.ActivityManager.AppTask t : ((android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE)).getAppTasks()) {
+            try {
+                android.content.ComponentName top = t.getTaskInfo().topActivity;
+                if (top != null && top.getClassName().equals(com.winlator.cmod.XServerDisplayActivity.class.getName())) return t;
+            } catch (Exception ignored) {} // the task closed while we looked
+        }
+        return null;
+    }
+
+    /** The game screen calls this whenever it comes to the front, however the person got back to it. */
+    public static void gameInFront(android.app.Activity g) {
+        playing = true;
+        gameDisplay = g.getWindowManager().getDefaultDisplay().getDisplayId();
+        if (dash != null && !dash.editing && dash.here() != gameDisplay) dash.keysPassBy(true);
+    }
+
+    /** The keyboard only opens on the screen that has the controls. */
+    void takeControls() {
+        try { startActivity(new Intent(this, getClass()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), on(here())); } catch (Exception ignored) {}
+    }
+
     boolean shown;
     @Override protected void onStart() { super.onStart(); shown = true; }
     @Override protected void onStop() { shown = false; super.onStop(); }
@@ -339,6 +370,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             } });
         }
         @JavascriptInterface public void setEditing(final boolean on) {
+            if (editing == on) return; // closing any sheet calls this, and handing over the controls pauses the game for a moment
             editing = on;
             runOnUiThread(new Runnable() { public void run() { typing(on); } });
         }
@@ -348,7 +380,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             if (byHand) phoneClosed = false; // using the switch in Setup overrides an earlier close
             runOnUiThread(new Runnable() { public void run() {
                 if (!on) { if (dash != null) dash.finish(); return; }
-                if ((dash == null || dash.isFinishing()) && !phoneClosed) openPhone(otherThan(here()));
+                if ((dash == null || dash.isFinishing() || !dash.shown) && !phoneClosed) openPhone(otherThan(here()));
             } });
         }
 
@@ -426,6 +458,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             try {
                 if (zip) {
                     o.put("kind", Core.kindOfZip(f));
+                    if (!busy) { clearUnfinished("alpha"); clearUnfinished("prologue"); }
                     long need = Core.unpackedSize(f), free = internal().getUsableSpace();
                     if (free < need + 200L * 1024 * 1024)
                         o.put("error", String.format(Locale.US, "This build needs %.1f GB and you have %.1f GB free.", need / 1e9, free / 1e9));
@@ -435,7 +468,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 if (g == null) return o.put("error", "Pick the folder that holds the Night-Runners .exe and its _Data folder.").toString();
                 String exe = new File(g.dir, g.exe).getPath();
                 if (!exe.startsWith(internal().getPath() + "/")) o.put("error", "Move the folder to internal storage first. Winlator can't reach the microSD card by default.");
-                else if (!Core.pathIsLaunchable(exe)) o.put("error", "Rename the folder first. Winlator can't open a path with brackets, quotes or symbols like & in it.");
+                else if (!Core.pathIsLaunchable(exe)) o.put("error", "Rename the folder first. Winlator can't open a path with brackets, quotes, symbols like & or non-English letters in it.");
                 return o.put("kind", Core.kindOf(g.exe)).toString();
             } catch (Exception e) { return o.put("error", readable(e)).toString(); }
         }
@@ -465,7 +498,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
         @JavascriptInterface public void remove(final String kind) {
             if (busy || !known(kind)) return;
             File exe = exeOf(kind);
-            prefs().edit().remove(kind + ".exePath").apply();
+            prefs().edit().remove(kind + ".exePath").remove(kind + ".upload").apply();
             if (exe == null || !exe.getPath().startsWith(managedDir(kind).getPath() + "/")) return;
             busy = true; // blocks a new import until the old files are gone
             new Thread(new Runnable() { public void run() {
@@ -484,6 +517,9 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 if (exe == null || !exe.isFile()) return "The game files are missing. Import the build again.";
                 int container = Engine.container(Screen.this);
                 if (container == 0) return "Setup hasn't finished yet.";
+                android.app.ActivityManager.AppTask open = gameTask();
+                if (open != null && openKind == null) open.finishAndRemoveTask(); // left over from before the app was closed
+                else if (open != null && !openKind.equals(kind)) return title(openKind) + " is still open. Go back to it and quit first.";
                 Core.Settings s = settings(json);
                 Core.setThreads(exe, new JSONObject(json).optBoolean("threads"));
                 File dir = new File(home(), "launch");
@@ -495,23 +531,28 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 Intent game = new Intent(Screen.this, com.winlator.cmod.XServerDisplayActivity.class)
                     .putExtra("container_id", container).putExtra("shortcut_path", f.getPath()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 CarFeed.start();
-                playing = true;
                 int second = otherThan(Display.DEFAULT_DISPLAY);
+                gameDisplay = swap && second >= 0 ? second : Display.DEFAULT_DISPLAY;
+                openKind = kind;
+                playing = true;
                 if (second < 0) { startActivity(game); return ""; }
-                int target = swap ? second : Display.DEFAULT_DISPLAY;
+                int target = gameDisplay;
                 boolean covered = here() == target;
                 if (wantDash && covered && dash == null) openPhone(otherThan(target));
-                gameDisplay = target;
                 final Screen beside = covered ? dash : Screen.this;
                 if (beside != null) runOnUiThread(new Runnable() { public void run() { beside.keysPassBy(true); } });
                 startActivity(game, on(target)); // last, so the game has the controls
                 return wantDash && !covered ? "dash" : "";
-            } catch (Exception e) { return String.valueOf(e.getMessage()); }
+            } catch (Exception e) {
+                playing = false;
+                runOnUiThread(new Runnable() { public void run() { keysPassBy(false); if (dash != null) dash.keysPassBy(false); } });
+                return readable(e);
+            }
         }
 
         @JavascriptInterface public String report(String kind, String json) {
             int container = Engine.container(Screen.this);
-            String r = "Runners Dual Screen 1.0\nDevice: " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE
+            String r = "Runners Dual Screen " + version() + "\nDevice: " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE
                 + "\nEngine: " + (Engine.ready(Screen.this) ? "ready" : "not ready " + Engine.error) + "\nScreens: " + displays().length + "\nBuild: " + title(kind)
                 + "\nUnity: " + prefs().getString(kind + ".unity", "unknown") + " " + prefs().getString(kind + ".backend", "unknown") + "\nTune: " + json + "\n\n";
             try { return r + (exeOf(kind) == null ? "Not imported" : shortcut(kind, settings(json), container)); }
@@ -622,13 +663,18 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                     Itch itch = new Itch(Vault.load(p));
                     Itch.Upload u = itch.latest(kind);
                     store(p, kind, u);
-                    File dir = new File(home(), "downloads"), zip = new File(dir, kind + ".zip");
+                    // The upload's id is in the name, so an older version is never mistaken for this one.
+                    File dir = new File(home(), "downloads"), zip = new File(dir, kind + "-" + Integer.toHexString(u.signature().hashCode()) + ".zip");
                     if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Couldn't create " + dir);
-                    long need = u.size + u.size + 200L * 1024 * 1024, free = internal().getUsableSpace(); // the zip plus at least that much unpacked
-                    if (free < need) throw new IOException(String.format(Locale.US, "This needs at least %.1f GB and you have %.1f GB free.", need / 1e9, free / 1e9));
+                    clearUnfinished(kind);
+                    clearDownloads(dir, kind, zip.getName());
+                    long got = Math.min(u.size, Math.max(zip.length(), Itch.part(u, zip).length()));
+                    long need = u.size - got + u.size + 200L * 1024 * 1024, free = internal().getUsableSpace(); // the zip plus at least that much unpacked
+                    if (free < need) throw new IOException(String.format(Locale.US, "This needs at least %.1f GB more and you have %.1f GB free.", need / 1e9, free / 1e9));
                     itch.download(u, zip, progress("Downloading"));
-                    try { remember(p, kind, unpack(zip, kind), u.signature()); } finally { if (!cancel) zip.delete(); }
-                    Core.delete(dir); // leftover pieces of older versions
+                    try { remember(p, kind, unpack(zip, kind), u.signature()); }
+                    catch (java.util.zip.ZipException e) { zip.delete(); throw new IOException("The download was damaged. Try again to get a fresh copy."); }
+                    clearDownloads(dir, kind, null); // kept until here, so running out of space doesn't mean downloading it all again
                 } catch (Core.Cancelled e) { stopped = true; }
                 catch (IOException e) { error = network(e); }
                 catch (Exception e) { error = readable(e); }
@@ -665,7 +711,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
     }
 
     void keepAwake() {
-        if (busy) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (busy || Engine.progress >= 0) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 }

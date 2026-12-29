@@ -11,17 +11,23 @@ public class DashActivity extends Screen {
         // During a game, touches still work here but the controller and keys stay with the game.
         keysPassBy(playing);
         super.onCreate(state);
-        giveControlsBack(600);
+    }
+
+    /** Also after a browser that covered the phone closes. */
+    @Override protected void onResume() {
+        super.onResume();
+        giveControlsBack(300);
     }
 
     /** The keyboard needs focus, so borrow it only while typing a memo. */
     @Override void typing(boolean on) {
         keysPassBy(!on && playing);
-        if (!on) giveControlsBack(100);
+        if (!on) giveControlsBack(100); else if (playing) takeControls();
     }
 
     @Override protected void onDestroy() {
         if (dash == this) dash = null;
+        if (!playing && live != null && !live.isFinishing()) live.giveControlsBack(0);
         super.onDestroy();
     }
 }

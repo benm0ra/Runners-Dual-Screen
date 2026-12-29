@@ -87,6 +87,7 @@ public final class Itch {
 
     public static final class NoAccess extends IOException {
         NoAccess() { super("Your itch.io account doesn't have this build. For the Private Alpha, link your Patreon on its itch.io page first."); }
+        NoAccess(String why) { super(why); }
     }
 
     public String username() throws IOException {
@@ -129,7 +130,7 @@ public final class Itch {
             if (best == null || u.date.compareTo(best.date) > 0) best = u;
         }
         if (best == null) {
-            if (other) throw new IOException("This build isn't a .zip on itch.io. Download and extract it yourself, then import the folder.");
+            if (other) throw new NoAccess("This build isn't a .zip on itch.io. Download and extract it yourself, then import the folder.");
             throw new NoAccess();
         }
         return best;
@@ -148,9 +149,12 @@ public final class Itch {
         throw new NoAccess();
     }
 
+    static File part(Upload u, File dest) { return new File(dest.getPath() + "." + Integer.toHexString(u.signature().hashCode()) + ".part"); }
+
     /** Downloads to dest. A stopped or dropped download carries on from where it was. */
     public void download(Upload u, File dest, Core.Progress p) throws IOException {
-        File part = new File(dest.getPath() + "." + Integer.toHexString(u.signature().hashCode()) + ".part");
+        if (u.size > 0 && dest.length() == u.size) return; // finished last time, but unpacking was stopped
+        File part = part(u, dest);
         int failures = 0;
         while (true) {
             long before = part.length();
@@ -167,9 +171,9 @@ public final class Itch {
             catch (NoAccess e) { throw e; }
             catch (IOException e) {
                 failures = part.length() > before ? 0 : failures + 1;
-                if (failures >= 4) throw new IOException("The download stopped: " + e.getMessage() + " Try again and it carries on from here.");
+                if (failures >= 20) throw new IOException("The download stopped: " + e.getMessage() + " Try again and it carries on from here.");
                 if (!p.at(part.length(), u.size)) throw new Core.Cancelled();
-                try { Thread.sleep(checkHttps ? 2000L * (failures + 1) : 10); } catch (InterruptedException x) { throw new Core.Cancelled(); }
+                try { for (long wait = checkHttps ? Math.min(30000L, 2000L * (failures + 1)) : 10; wait > 0; wait -= 500) { Thread.sleep(Math.min(500, wait)); if (!p.at(part.length(), u.size)) throw new Core.Cancelled(); } } catch (InterruptedException x) { throw new Core.Cancelled(); }
             }
         }
     }
