@@ -11,6 +11,21 @@ jobs:
   engine:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        case:
+          - { name: balanced, extra: "", args: "", wait: 50 }
+          - { name: no-topology, extra: "unset WINE_CPU_TOPOLOGY", args: "", wait: 50 }
+          - { name: no-esync, extra: "unset WINEESYNC", args: "", wait: 50 }
+          - { name: no-fakeinput, extra: "export LD_PRELOAD=/data/data/com.winlator.cmod/files/imagefs/usr/lib/libshim.so:/data/data/com.winlator.cmod/files/imagefs/usr/lib/libandroid-sysvshm.so", args: "", wait: 50 }
+          - { name: strict, extra: "export FEX_VECTORTSOENABLED=1 FEX_MEMCPYSETTSOENABLED=1 FEX_X87REDUCEDPRECISION=0 FEX_MULTIBLOCK=0", args: "", wait: 50 }
+          - { name: windowed, extra: "", args: "-screen-fullscreen 0", wait: 50 }
+          - { name: direct, extra: "", args: "-force-gfx-direct", wait: 50 }
+          - { name: fifo, extra: "export MESA_VK_WSI_PRESENT_MODE=fifo", args: "", wait: 50 }
+          - { name: no-extras, extra: "unset DXVK_FRAME_RATE WINE_FAST_YIELD WINE_OFFSCREEN_CHECK_MS WINE_DISABLE_FULLSCREEN_HACK WINE_X11FORCEGLX MESA_VK_WSI_PRESENT_MODE VKD3D_FEATURE_LEVEL", args: "", wait: 50 }
+          - { name: all-off, extra: "unset WINE_CPU_TOPOLOGY WINEESYNC WINE_FAST_YIELD DXVK_FRAME_RATE WINE_OFFSCREEN_CHECK_MS WINE_DISABLE_FULLSCREEN_HACK WINE_X11FORCEGLX MESA_VK_WSI_PRESENT_MODE; export FEX_VECTORTSOENABLED=1 FEX_MEMCPYSETTSOENABLED=1 FEX_X87REDUCEDPRECISION=0 FEX_MULTIBLOCK=0", args: "-screen-fullscreen 0", wait: 50 }
+          - { name: long, extra: "", args: "", wait: 150 }
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -21,9 +36,13 @@ jobs:
       - run: sudo -E bash runners-test/engine.sh
         env:
           GH_TOKEN: ${{ github.token }}
+          CASE: ${{ matrix.case.name }}
+          EXTRA: ${{ matrix.case.extra }}
+          ARGS: ${{ matrix.case.args }}
+          WAIT: ${{ matrix.case.wait }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pictures
+          name: pictures-${{ matrix.case.name }}
           path: |
             *.png

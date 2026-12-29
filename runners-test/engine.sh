@@ -79,19 +79,15 @@ audio() { cp $W/user.reg.0 $U; printf '\n[Software\\\\Wine\\\\Drivers] 170000000
 SND="export ALSA_CONFIG_PATH=$I/usr/share/alsa/alsa.conf:$I/usr/etc/alsa/silent.conf ALSA_PLUGIN_DIR=$I/usr/lib/alsa-lib"
 OV="$OV
 $SND"
-c=0; colours() { c=$(identify -format %k $W/$1.png); }
-export WAIT=50 N=45
-audio alsa; one balanced '' ''; colours balanced
-[ "$c" -le 40 ] && { audio ''; one no-sound '' ''; colours no-sound; }
-[ "$c" -le 40 ] && { one no-audio-system 'export WINEDLLOVERRIDES="$WINEDLLOVERRIDES;mmdevapi="' ''; colours no-audio-system; }
-[ "$c" -le 40 ] && exit 0
-N=16
-export WAIT=45
-one no-topology 'unset WINE_CPU_TOPOLOGY' ''
-one no-fakeinput "export LD_PRELOAD=$I/usr/lib/libshim.so:$I/usr/lib/libandroid-sysvshm.so" ''
-one strict 'export FEX_VECTORTSOENABLED=1 FEX_MEMCPYSETTSOENABLED=1 FEX_X87REDUCEDPRECISION=0 FEX_MULTIBLOCK=0' ''
-one extreme 'export FEX_TSOENABLED=0 FEX_HALFBARRIERTSOENABLED=0 FEX_DYNAMICL1CACHE=1 FEX_DISABLEL2CACHE=0 FEX_SMCCHECKS=none' ''
-one no-driver 'export VK_ICD_FILENAMES=/nothing.json' ''
-zstd -dc --long=31 $A/dxwrapper/dxvk-1.10.3.tzst | tar -x -C $D --no-same-owner
-one dxvk-1.10.3 '' ''
+audio alsa; export WAIT=${WAIT:-70}
+echo "############ $CASE"
+play "$CASE" "$OV
+${EXTRA:-}" "${ARGS:-}" > /dev/null 2>&1 &
+sleep 100; X="docker exec -u 0 thor /system/bin/sh -c"
+echo "--- busy after 100 s"; top -b -n1 -H | head -22 | tail -16 | cut -c1-110
+G=$(pgrep -f 'alpha.DaggerfallUnity.exe' | tail -1); echo "game process $G"; for i in /proc/$G/task/*; do echo "$(cat $i/comm) $(cut -d')' -f2 $i/stat | cut -d' ' -f2,12) $(cat $i/wchan)"; done 2>/dev/null | sort | uniq -c | sort -rn | head -30
+wait; echo "=== $CASE: $(identify -format %k $W/$CASE.png) colours"
+tesseract $W/$CASE.png - 2>/dev/null | grep -v '^\s*$' | head -5
+P=$(find /srv/com.winlator.cmod /srv/storage -iname 'Player*.log' | head -1); echo "--- game log $P $(stat -c %s "$P")"; tail -40 "$P" | cut -c1-200
+echo "--- engine"; grep -avE "loaddll|^\s+[0-9a-f]{8} +-?[0-9]|winediag|wgl|_r_debug|CPU config" $O | awk '!s[$0]++' | cut -c1-190 | tail -70
 exit 0
