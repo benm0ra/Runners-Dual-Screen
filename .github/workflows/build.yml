@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, next, try-emu]
+    branches: [main, next]
 permissions:
   contents: read
 concurrency:
@@ -94,9 +94,6 @@ jobs:
           bash gradlew assembleRelease --no-daemon --max-workers=2
           -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
           -Pkotlin.compiler.execution.strategy=in-process --no-configuration-cache --stacktrace
-      - name: TEMP video decoders
-        run: |
-          mkdir -p /tmp/v; for f in imagefs proton-11.0-7-arm64ec; do echo "## $f"; zstd -dc --long=31 app/src/main/assets/$f.tar.zst | tar -t | grep -iE "gst|avcodec|avformat|openh264|x264|winegstreamer|winedmo|mfh264|msmpeg2vdec|mfplat|mfmediaengine|dav1d|vpx" | grep -v "\.h$\|locale" | head -150; done
       - name: Check what's inside
         run: |
           set -euo pipefail
