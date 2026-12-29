@@ -26,11 +26,12 @@ jobs:
           PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node runners-test/shots.js shots
       - name: Import, itch.io and news tests
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/json.jar" https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libandroid-json-java # Maven rate-limits GitHub's runners
+          JSON=/usr/share/java/com.android.json.jar
           D=app/src/main/java/com/thorgarage/launcher; mkdir -p "$RUNNER_TEMP/c"
-          javac -d "$RUNNER_TEMP/c" -cp "$RUNNER_TEMP/json.jar" $D/Core.java $D/Itch.java $D/News.java runners-test/T.java runners-test/ItchTest.java
-          java -cp "$RUNNER_TEMP/c:$RUNNER_TEMP/json.jar" T
-          java -cp "$RUNNER_TEMP/c:$RUNNER_TEMP/json.jar" com.thorgarage.launcher.ItchTest
+          javac -d "$RUNNER_TEMP/c" -cp "$JSON" $D/Core.java $D/Itch.java $D/News.java runners-test/T.java runners-test/ItchTest.java
+          java -cp "$RUNNER_TEMP/c:$JSON" T
+          java -cp "$RUNNER_TEMP/c:$JSON" com.thorgarage.launcher.ItchTest
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: interface-screenshots, path: shots }
