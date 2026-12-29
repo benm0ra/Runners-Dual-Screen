@@ -4,6 +4,12 @@ const mock=(o)=>{window.__o=Object.assign({alpha:true,prologue:true,winlator:tru
  const b=on=>({path:on?"/x/a.exe":"",ok:on,ours:true,unity:"2021.3.16f1",backend:"Mono"});
  window.Native={getData:()=>data,setData:d=>{data=localStorage.d=d},setEditing(){},state:()=>JSON.stringify({itch:o2.itch||{user:"",checked:0,alpha:{},prologue:{}},builds:{alpha:b(o2.alpha),prologue:b(o2.prologue)},battery:{level:78,temp:o2.temp||36.4,charging:false},engine:o2.engine||{ready:true,progress:-1,error:""},newsAt:Date.now(),storage:o2.storage,track:o2.track||"",displays:2,phoneClosed:!!o2.phoneClosed,busy:false}),
  saves:k=>JSON.stringify((o2.vault||{})[k]||{}),
+ slotAction(k,a,n,label){
+   const v=o2.vault[k];v.slots=v.slots||[];
+   if(a==='backup')v.slots[n-1]={label,time:Date.now()};
+   (o2.slotCalls||(o2.slotCalls=[])).push([k,a,n,label]);
+   setTimeout(()=>onNative('saves',''),15);
+ },
  saveAction(k,a){
    const vault=o2.vault||(o2.vault={}), v=vault[k]||(vault[k]={});
    (o2.saveCalls||(o2.saveCalls=[])).push([k,a]);
@@ -90,6 +96,19 @@ const mock=(o)=>{window.__o=Object.assign({alpha:true,prologue:true,winlator:tru
  await p.click('[data-sw=autoBackup]');await p.waitForSelector('[data-sw=autoBackup][aria-checked=true]');
  await p.click('[data-save=export]');await p.waitForSelector('.sheet',{state:'hidden'});
  ok(await p.evaluate(()=>JSON.stringify(__o.saveCalls)===JSON.stringify([['prologue','backup'],['prologue','enable'],['prologue','export']])),'local backup, auto setting and export target Prologue');
+ await p.click('[data-slot=prev]');
+ ok(/Slot 10/.test(await p.innerText('#panel')),'slot wrap');
+ await p.click('[data-slot=backup]');await p.fill('.sheet input','First car');await p.click('.sheet [data-s="0"]');
+ await p.waitForSelector('[data-slot=restore]');
+ ok(/First car/.test(await p.innerText('#panel')),'named slot appears');
+ for(const act of ['backup','restore']){
+   await p.click('[data-slot='+act+']');
+   ok(await p.evaluate(()=>document.activeElement.innerText.toLowerCase()==='cancel'),'safe slot '+act);
+   await p.click('.sheet [data-s="0"]');
+ }
+ await p.click('[data-slot=export]');await p.waitForSelector('.sheet',{state:'hidden'});
+ await p.click('[data-slot=restore]');await p.click('.sheet [data-s="1"]');await p.waitForSelector('.sheet',{state:'hidden'});
+ ok(await p.evaluate(()=>__o.slotCalls.map(c=>c.slice(0,3).join('/')).join(',')==='prologue/backup/10,prologue/export/10,prologue/restore/10'),'slot actions respect edition and cancellation');
  await p.screenshot({path:out+'/saves.png'});
  for(const action of ['restore','import']){
    await p.click('[data-save='+action+']');

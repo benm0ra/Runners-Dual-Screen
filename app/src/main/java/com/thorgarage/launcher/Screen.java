@@ -368,6 +368,11 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             return SaveBridge.status(Screen.this, kind);
         }
 
+        @JavascriptInterface public void slotAction(String kind, String action, int slot, String label) {
+            if (slot >= 1 && slot <= 10 && ("backup".equals(action) || "export".equals(action) || "restore".equals(action)))
+                UI.post(() -> SaveBridge.action(Screen.this, kind, action, slot, label));
+        }
+
         @JavascriptInterface public void saveAction(String kind, String action) {
             UI.post(() -> SaveBridge.action(Screen.this, kind, action));
         }

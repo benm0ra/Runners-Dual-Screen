@@ -62,6 +62,18 @@ public final class SaveVaultTest {
         Path sidecar = Files.createDirectories(alpha.resolve("slots")).resolve("車.dat");
         Files.writeString(sidecar, "sidecar");
         File snapshot = SaveVault.backup(user, vault, "alpha");
+        reject("slot zero", () -> SaveVault.storeSlot(user, vault, "alpha", 0));
+        reject("slot eleven", () -> SaveVault.slot(vault, "alpha", 11));
+        File named = SaveVault.storeSlot(user, vault, "alpha", 10);
+        check(!SaveVault.slot(vault, "prologue", 10).exists(), "slots must be separate");
+        byte[] saved = Files.readAllBytes(named.toPath());
+        Files.write(alpha.resolve(SAVE), new byte[0]);
+        reject("invalid slot replacement", () -> SaveVault.storeSlot(user, vault, "alpha", 10));
+        check(Arrays.equals(saved, Files.readAllBytes(named.toPath())), "failed write lost previous slot");
+        Files.writeString(alpha.resolve(SAVE), "another lap");
+        SaveVault.storeSlot(user, vault, "alpha", 10);
+        check(!Arrays.equals(saved, Files.readAllBytes(named.toPath())), "slot overwrite");
+        Files.write(alpha.resolve(SAVE), original);
         Files.copy(snapshot.toPath(), incoming);
         check(snapshot.equals(SaveVault.latest(vault, "alpha")), "latest alpha");
         try (ZipFile zip = new ZipFile(snapshot)) {
@@ -110,6 +122,11 @@ public final class SaveVaultTest {
             check(paths.filter(p -> p.toString().endsWith("-save.zip")).count() == 5, "regular backup limit");
         }
         check(safety.isFile(), "rotation deleted safety snapshot");
+        check(named.isFile(), "rotation deleted named slot");
+        File undoSlot = SaveVault.restore(user, vault, "alpha", named);
+        check(Files.readString(alpha.resolve(SAVE)).equals("another lap"), "named save did not load");
+        SaveVault.restore(user, vault, "alpha", undoSlot);
+        check(Files.readString(alpha.resolve(SAVE)).equals("newer"), "slot restore undo");
         check(old.isFile(), "rotation crossed edition boundary");
     }
 

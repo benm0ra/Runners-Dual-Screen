@@ -28,6 +28,10 @@ The helper looks in the Wine user’s AppData/LocalLow/PLANET JEM SOFTWARE folde
 
 **Upgrading from 1.2 or earlier** — keep the old install until you have separately copied and verified its saves. Android isolates its private files from this build. This exporter can only back up progress in its own container.
 
+### Named slots
+
+In **Setup → Saves**, cycle through slots 1–10 and choose **Save to slot** after quitting. Each edition has its own slots. These preserve the last progress written by the game. They cannot capture a live race or unsaved changes. Slots survive rotating backups, but uninstalling removes them. Use **Export slot** to keep a ZIP elsewhere. Restore with the game closed, then launch again. Android may discard a backgrounded game at any time.
+
 ## Auto Tune (beta)
 
 In Speed, enable the FPS counter, disable frame generation and select **Test and launch**. Start driving promptly. The first 30 seconds of detected window updates are warmup. The next 60 seconds count updates and when available, intervals longer than 1.5 times the target frame duration. Pauses over three seconds restart warmup. Uncapped runs use 30 as the target.

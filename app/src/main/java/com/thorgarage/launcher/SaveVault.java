@@ -82,6 +82,22 @@ public final class SaveVault {
     }
 
     public static synchronized File backup(File user, File root, String kind) throws IOException {
+        return snapshot(user, root, kind, 0);
+    }
+
+    public static File slot(File root, String kind, int number) throws IOException {
+        check(number >= 1 && number <= 10, "Invalid slot number.");
+        File file = new File(vault(root, kind), "slot-" + number + ".zip");
+        noLink(file);
+        return file;
+    }
+
+    public static synchronized File storeSlot(File user, File root, String kind, int number) throws IOException {
+        slot(root, kind, number);
+        return snapshot(user, root, kind, number);
+    }
+
+    private static File snapshot(File user, File root, String kind, int number) throws IOException {
         File dir = vault(root, kind);
         File parent = company(user, false);
         String product = ALPHA;
@@ -90,10 +106,10 @@ public final class SaveVault {
             check(!standard.exists() || !patron.exists(), "Both Prologue folders exist. Cannot safely choose a save.");
             product = standard.exists() ? PROLOGUE : PATREON;
         }
-        return archive(folder(parent, product, false), dir, kind, false);
+        return archive(folder(parent, product, false), dir, kind, false, number);
     }
 
-    private static File archive(File source, File dir, String kind, boolean safety) throws IOException {
+    private static File archive(File source, File dir, String kind, boolean safety, int number) throws IOException {
         File temp = File.createTempFile("pending-", ".tmp", dir);
         try {
             Limits limits = new Limits();
@@ -103,6 +119,11 @@ public final class SaveVault {
             if (safety && limits.names.isEmpty()) return null;
             check(safety || limits.save, "No Night-Runners progress found. Save in the game first.");
             check(temp.length() <= MAX_ZIP_BYTES, "The save archive is too large.");
+            if (number != 0) {
+                File slot = slot(dir.getParentFile(), kind, number);
+                Files.move(temp.toPath(), slot.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                return slot;
+            }
             File[] previous = snapshots(dir);
             long time = System.currentTimeMillis();
             if (previous.length > 0)
@@ -224,7 +245,7 @@ public final class SaveVault {
             }
             File previous = null;
             if (live.exists()) {
-                previous = archive(live, dir, kind, true);
+                previous = archive(live, dir, kind, true, 0);
                 Files.move(live.toPath(), old.toPath(), StandardCopyOption.ATOMIC_MOVE);
             }
             try {

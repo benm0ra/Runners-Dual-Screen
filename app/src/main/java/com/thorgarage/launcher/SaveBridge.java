@@ -34,7 +34,13 @@ public final class SaveBridge {
         if (!Screen.known(kind)) return "{}";
         try {
             File latest = SaveVault.latest(vault(s), kind);
-            return new JSONObject().put("busy", working)
+            org.json.JSONArray slots = new org.json.JSONArray();
+            for (int n = 1; n <= 10; n++) {
+                File f = SaveVault.slot(vault(s), kind, n);
+                slots.put(new JSONObject().put("time", f.lastModified())
+                    .put("label", f.isFile() ? s.prefs().getString(kind + ".slot." + n, "") : ""));
+            }
+            return new JSONObject().put("slots", slots).put("busy", working)
                 .put("auto", s.prefs().getBoolean(kind + ".autoSave", false))
                 .put("autoNote", s.prefs().getString(kind + ".saveNote", ""))
                 .put("latest", latest == null ? "" : latest.getName())
@@ -62,6 +68,11 @@ public final class SaveBridge {
 
     static void action(Screen s, String kind, String action) {
         if (!Screen.known(kind) || s != Screen.live || action == null) return;
+        action(s, kind, action, 0, "");
+    }
+
+    static void action(Screen s, String kind, String action, int slot, String label) {
+        if (!Screen.known(kind) || s != Screen.live || action == null || slot < 0 || slot > 10) return;
         boolean exporting = "export".equals(action);
         if ("enable".equals(action) || "disable".equals(action)) {
             boolean enable = "enable".equals(action);
@@ -70,24 +81,24 @@ public final class SaveBridge {
         } else if (exporting || "import".equals(action)) {
             Intent pick = new Intent(exporting ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType(exporting ? "application/zip" : "*/*");
-            if (exporting) pick.putExtra(Intent.EXTRA_TITLE, "Runners-" + kind + "-" + System.currentTimeMillis() + ".zip");
+            if (exporting) pick.putExtra(Intent.EXTRA_TITLE, "Runners-" + kind + (slot == 0 ? "-" : "-slot-" + slot + "-") + System.currentTimeMillis() + ".zip");
             try {
-                s.startActivityForResult(pick, PICK + ("alpha".equals(kind) ? 0 : 2) + (exporting ? 1 : 0));
+                s.startActivityForResult(pick, PICK + slot * 4 + ("alpha".equals(kind) ? 0 : 2) + (exporting ? 1 : 0));
             } catch (Exception e) { Screen.post("saves", "No document picker available."); }
-        } else if ("restore".equals(action) || "backup".equals(action)) run(s, kind, action, null);
+        } else if ("restore".equals(action) || "backup".equals(action)) run(s, kind, action, null, slot, label);
     }
 
     static boolean result(Screen s, int request, int result, Intent data) {
         int code = request - PICK;
-        if (code < 0 || code > 3) return false;
+        if (code < 0 || code > 43 || (code >= 4 && code % 2 == 0)) return false;
         Uri uri = data == null ? null : data.getData();
         if (result != Activity.RESULT_OK || uri == null) Screen.post("saves", "");
         else if (!"content".equals(uri.getScheme())) Screen.post("saves", "Choose a document from the system picker.");
-        else run(s, code < 2 ? "alpha" : "prologue", code % 2 == 1 ? "export" : "import", uri);
+        else run(s, code % 4 < 2 ? "alpha" : "prologue", code % 2 == 1 ? "export" : "import", uri, code / 4, "");
         return true;
     }
 
-    private static synchronized void run(Screen s, String kind, String action, Uri uri) {
+    private static synchronized void run(Screen s, String kind, String action, Uri uri, int slot, String label) {
         if (working || Screen.busy || Engine.progress >= 0 || Screen.playing || s.gameTask() != null) {
             Screen.post("saves", "Quit the game and wait for setup or transfers to finish first.");
             return;
@@ -96,17 +107,17 @@ public final class SaveBridge {
         Context c = s.getApplicationContext();
         new Thread(() -> {
             String message;
-            try { message = perform(c, kind, action, uri); }
+            try { message = perform(c, kind, action, uri, slot, label); }
             catch (Exception e) { message = "Save operation failed. " + reason(e); }
             finally { working = false; }
             Screen.post("saves", message);
         }, "Runners-saves").start();
     }
 
-    private static String perform(Context c, String kind, String action, Uri uri) throws IOException {
+    private static String perform(Context c, String kind, String action, Uri uri, int slot, String label) throws IOException {
         File root = vault(c);
         if ("export".equals(action)) {
-            File latest = SaveVault.latest(root, kind);
+            File latest = slot == 0 ? SaveVault.latest(root, kind) : SaveVault.slot(root, kind, slot);
             if (latest == null) throw new IOException("Create a backup first.");
             try (InputStream in = new FileInputStream(latest);
                  OutputStream out = c.getContentResolver().openOutputStream(uri, "wt")) {
@@ -116,6 +127,13 @@ public final class SaveBridge {
         }
         File user = profile(new ContainerManager(c).getContainerById(Engine.container(c)));
         if ("backup".equals(action)) {
+            if (slot > 0) {
+                SaveVault.storeSlot(user, root, kind, slot);
+                String name = label == null ? "" : label.trim();
+                c.getSharedPreferences("garage", Context.MODE_PRIVATE).edit()
+                    .putString(kind + ".slot." + slot, name.substring(0, Math.min(name.length(), 40))).apply();
+                return Screen.title(kind) + " saved in slot " + slot;
+            }
             SaveVault.backup(user, root, kind);
             return "Local backup created for " + Screen.title(kind);
         }
@@ -127,7 +145,7 @@ public final class SaveBridge {
                 try (InputStream in = c.getContentResolver().openInputStream(uri);
                      OutputStream out = new FileOutputStream(temp)) { copy(in, out); }
                 zip = temp;
-            } else zip = SaveVault.latest(root, kind);
+            } else zip = slot == 0 ? SaveVault.latest(root, kind) : SaveVault.slot(root, kind, slot);
             if (zip == null) throw new IOException("No backup for this edition.");
             File prior = SaveVault.restore(user, root, kind, zip);
             return Screen.title(kind) + " restored." + (prior == null ? "" : " Previous progress saved as the latest safety copy.");

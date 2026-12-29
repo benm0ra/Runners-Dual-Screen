@@ -152,6 +152,7 @@ const SETUP = {
     const date = state.time ? new Date(state.time).toLocaleString() : state.latest;
     return `<div class="step">${title}<p class="note">${state.latest ? "Last backup on this Thor · " + esc(date) + (state.latest.endsWith("-before-restore.zip") ? " · Before restore" : "") : "No local backup yet."}</p>
       <div class="row"><button class="btn main" data-save="backup">Back up now</button>${state.latest ? '<button class="btn" data-save="restore">Restore latest</button>' : ""}</div></div>` +
+      slotPanel(state) +
       sw("autoBackup", "Back up after play", "Save a local copy when you use Exit in " + TITLE[D.current] + ".", state.auto) +
       (state.autoNote ? `<p class="note">${esc(state.autoNote)}</p>` : "") +
       `<div class="step"><h3>Transfer a save</h3><p class="note">Back up now to export current progress. Choose a folder or Google Drive in the Android file picker. Export before uninstalling or you'll lose local backups.</p>
@@ -185,6 +186,45 @@ function connect() {
   };
 }
 function working(t) { sheet(`<h2>${esc(t)}</h2><p class="note">This takes a few seconds.</p>`, null); }
+
+let selectedSlot = 1;
+function slotPanel(state) {
+  const slot = (state.slots || [])[selectedSlot - 1] || {};
+  const filled = !!slot.time;
+  return `<div class="step"><h3>Save slots</h3>
+    <p class="note">Stores the last progress written by the game. A race in progress cannot be saved here.</p>
+    <div class="row"><button class="btn" data-slot="prev" aria-label="Previous slot">‹</button>
+    <b>Slot ${selectedSlot} / 10</b><button class="btn" data-slot="next" aria-label="Next slot">›</button></div>
+    <p class="note">${filled ? esc(slot.label || "Unnamed") + " · " + esc(new Date(slot.time).toLocaleString()) : "Empty slot"}</p>
+    <div class="row"><button class="btn" data-slot="backup">${filled ? "Overwrite slot" : "Save to slot"}</button>
+    ${filled ? '<button class="btn" data-slot="restore">Restore slot</button><button class="btn" data-slot="export">Export slot</button>' : ""}</div></div>`;
+}
+
+function manageSlot(action) {
+  if (action === "prev" || action === "next") {
+    selectedSlot = (selectedSlot + (action === "next" ? 0 : 8)) % 10 + 1;
+    render();
+    const button = $('[data-slot="' + action + '"]');
+    if (button) button.focus();
+    return;
+  }
+  const kind = D.current, n = selectedSlot;
+  const slot = (JSON.parse(Native.saves(kind)).slots || [])[n - 1] || {};
+  const name = TITLE[kind] + " · Slot " + n;
+  const send = (label = "") => {
+    if (D.current !== kind || running() || N.playing || N.busy) return refresh();
+    working(action === "restore" ? "Restoring slot" : action === "export" ? "Exporting slot" : "Saving progress");
+    Native.slotAction(kind, action, n, label);
+  };
+  const write = () => ask(name, "Name this save", slot.label || "", "text", send);
+  if (action === "backup" && !slot.time) return write();
+  if (!slot.time) return refresh();
+  if (action === "export") return send();
+  const restore = action === "restore";
+  choose(name, restore ? "Replace current progress with this slot? Launch again to play it." :
+    "Replace this slot with your last in-game save? The previous slot copy will be lost.",
+    ["Cancel", restore ? "Restore" : "Overwrite"], i => { if (i === 1) restore ? send() : write(); });
+}
 
 function manageSave(action) {
   const kind = D.current;
@@ -585,6 +625,7 @@ document.addEventListener("click", e => {
   if (d.part) { part = d.part; $(".body").scrollTop = 0; return render(); }
   if (d.prof) { Object.assign(tune(), d.prof === "c" ? kept() : (d.mine ? D.saved : PROFILES)[+d.prof].set); return changed(); }
   if (d.key) { tune()[d.key] = d.key === "fps" ? +d.val : d.val; return changed(); }
+  if (d.slot) return manageSlot(d.slot);
   if (d.save) return manageSave(d.save);
   if (d.sw === "autoBackup") return manageSave(b.getAttribute("aria-checked") === "true" ? "disable" : "enable");
   if (d.sw === "music" && !N.track) return ACT.track();
