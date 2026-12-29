@@ -44,7 +44,7 @@ play() { # name, extra environment, extra options
 #!/system/bin/sh
 cd $I
 export HOME=$I/home/xuser USER=xuser TMPDIR=$I/usr/tmp WINEPREFIX=$I/home/xuser/.wine PREFIX=$I/usr DISPLAY=:0
-export LD_LIBRARY_PATH=$I/usr/lib:/system/lib64:$TX/lib XDG_DATA_DIRS=$I/usr/share XDG_CONFIG_DIRS=$I/usr/etc/xdg FONTCONFIG_PATH=$I/usr/etc/fonts
+export LD_LIBRARY_PATH=$TX/lib:$I/usr/lib:/system/lib64 XDG_DATA_DIRS=$I/usr/share XDG_CONFIG_DIRS=$I/usr/etc/xdg FONTCONFIG_PATH=$I/usr/etc/fonts
 export PATH=$I/opt/proton-11.0-7-arm64ec/bin:$I/usr/bin:/system/bin WINE_NO_DUPLICATE_EXPLORER=1 WINE_DISABLE_FULLSCREEN_HACK=1 HODLL=libwow64fex.dll WINE_X11FORCEGLX=1
 export WINEDEBUG=-all,err+all,+loaddll DXVK_LOG_LEVEL=info DXVK_LOG_PATH=none DXVK_FRAME_RATE=30 WINE_OFFSCREEN_CHECK_MS=100 WINE_FAST_YIELD=1 WINEESYNC=1 VKD3D_FEATURE_LEVEL=12_1
 export WINE_CPU_TOPOLOGY=3:1,2,3 FEX_TSOENABLED=1 FEX_VECTORTSOENABLED=0 FEX_MEMCPYSETTSOENABLED=0 FEX_HALFBARRIERTSOENABLED=1 FEX_X87REDUCEDPRECISION=1 FEX_MULTIBLOCK=1 MESA_VK_WSI_PRESENT_MODE=mailbox
@@ -67,9 +67,16 @@ G
 # the same overrides the app writes to the registry (WineUtils)
 OV='export WINEDLLOVERRIDES="d3d8,d3d9,d3d10,d3d10_1,d3d10core,d3d11,d3d12,d3d12core,dxgi=n,b"'
 O=/srv/com.winlator.cmod/out.txt
-ls $R/usr/lib | grep -i vulkan; docker run --rm --entrypoint /system/bin/sh thorvk -c "ls $TX/lib | grep -iE 'vulkan|LLVM'; cat $TX/share/vulkan/icd.d/*.json"
-# The software driver's own libraries, minus any the engine already brings, so neither side gets the other's.
-docker run --rm -v /srv/com.winlator.cmod:/data/data/com.winlator.cmod --entrypoint /system/bin/sh thorvk -c "
-export VK_ICD_FILENAMES=\$(ls $TX/share/vulkan/icd.d/lvp*.json | head -1) VK_LOADER_DEBUG=error,warn
-for P in $I/usr/lib:/system/lib64:$TX/lib $TX/lib:$I/usr/lib:/system/lib64; do for PRE in '' $I/usr/lib/libshim.so; do echo \"## path \$P preload \$PRE\"; LD_PRELOAD=\$PRE LD_LIBRARY_PATH=\$P $TX/bin/vulkaninfo --summary 2>&1 | head -30; done; done"
+export LINES_OUT=0
+one() { play "$1" "$OV
+$2" "$3"; echo "--- why"; grep -avE "loaddll|^\s+[0-9a-f]{8} +-?[0-9]" $O | grep -aE "Unhandled|Backtrace|^=>|^  [0-9]+ |err:|info:  (Game|DXVK|Found)|llvmpipe|exit|warn:" | awk '!s[$0]++' | cut -c1-170 | head -${N:-24}; }
+export WAIT=75; N=45 one balanced '' ''
+export WAIT=45
+one no-topology 'unset WINE_CPU_TOPOLOGY' ''
+one no-fakeinput "export LD_PRELOAD=$I/usr/lib/libshim.so:$I/usr/lib/libandroid-sysvshm.so" ''
+one strict 'export FEX_VECTORTSOENABLED=1 FEX_MEMCPYSETTSOENABLED=1 FEX_X87REDUCEDPRECISION=0 FEX_MULTIBLOCK=0' ''
+one extreme 'export FEX_TSOENABLED=0 FEX_HALFBARRIERTSOENABLED=0 FEX_DYNAMICL1CACHE=1 FEX_DISABLEL2CACHE=0 FEX_SMCCHECKS=none' ''
+one no-driver 'export VK_ICD_FILENAMES=/nothing.json' ''
+zstd -dc --long=31 $A/dxwrapper/dxvk-1.10.3.tzst | tar -x -C $D --no-same-owner
+one dxvk-1.10.3 '' ''
 exit 0
