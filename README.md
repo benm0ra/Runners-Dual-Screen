@@ -29,7 +29,7 @@ Winlator's own README is in `WINLATOR-README.md`.
 
 ## Building
 
-Push to `main`, or run the **Build Runners Dual Screen** workflow. The APK appears under the run's artifacts. Pushing a tag such as `v1.1-alpha` also publishes a release after the tests pass. It needs two repository secrets, `RUNNERS_KEYSTORE_B64` and `RUNNERS_KEY_PASSWORD`.
+Push to `main`, or run the **Build Runners Dual Screen** workflow. The APK appears under the run's artifacts. To publish a release, run the workflow by hand with **Publish** ticked. The version comes from `app/build.gradle`, and alpha or beta versions are marked as pre-releases. It needs two repository secrets, `RUNNERS_KEYSTORE_B64` and `RUNNERS_KEY_PASSWORD`.
 
 ## License
 
