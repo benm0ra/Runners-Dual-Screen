@@ -138,19 +138,20 @@ final class LaunchWatch {
     /** Returns "running" until it's clear, then the answer. */
     synchronized String check(long now) {
         if (!state.equals(RUNNING)) return state;
-        boolean gone = goneAt >= 0 && now - goneAt >= GONE;
+        // Both signs must agree, so a game that is hard to find among the processes but still working is left alone.
+        boolean gone = goneAt >= 0 && now - goneAt >= GONE && !moving(now);
         if (real()) {
             // The game is on screen. From here, only one that is already dead counts as failed.
             boolean crashed = fatalKnown && fatal.equals("crash") && now - fatalAt >= GRAPHICS && lastFrame < fatalAt && realAt >= 0;
             if ((gone || crashed) && (trying || now - since() < STEADY)) fail(now, "closed");
-            else if (now - since() >= STEADY && (trying ? realAt >= 0 && now - lastFrame < 5000 && goneAt < 0 : true)) decide(now, WORKS);
+            else if (now - since() >= STEADY && (trying ? realAt >= 0 && now - lastFrame < 5000 && lastFrame > goneAt : true)) decide(now, WORKS);
             return state;
         }
         boolean dead = gone || !alive && seenAt >= 0;
         if (gone) fail(now, fatal.isEmpty() ? "gone" : fatal);
         else if (fatalAt >= 0 && now - fatalAt >= grace && (fatalKnown || dead || !moving(now))) fail(now, fatal);
-        // Unity shows its own error in a small window, which also counts as something drawn.
-        else if (drawnAt >= 0) { if (now - counterAt < 5000 && now - drawnAt >= (moving(now) ? 2 * MESSAGE : MESSAGE)) fail(now, "message"); }
+        // Unity shows its own error in a small window, which also counts as something drawn. Then nothing works on anything.
+        else if (drawnAt >= 0) { if (now - counterAt < 5000 && now - drawnAt >= MESSAGE && !moving(now)) fail(now, "message"); }
         else if (now >= mostUntil) fail(now, "slow");
         else if (now >= quietUntil && !moving(now)) fail(now, "quiet");
         return state;

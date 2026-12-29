@@ -39,7 +39,8 @@ public class WatchTest {
         w = start(true); w.line(t += 100, OTHER); run(w, 80, true, 0, 0); was(w, "failed", "crash", "and counts once everything goes quiet");
         w = start(true); w.line(t += 100, NOVK); run(w, 8, true, 50, 0); run(w, 60, true, 50, 30); was(w, "works", "", "a complaint is forgiven when the game draws after all");
         // The game's process.
-        w = start(true); run(w, 10, true, 100, 0); run(w, 4, false, 0, 0); ok(w.state().equals("running"), "waits a moment, because a game may restart itself"); run(w, 10, false, 0, 0); was(w, "failed", "gone", "the game's process ending counts");
+        w = start(true); run(w, 10, true, 100, 0); run(w, 4, false, 0, 0); ok(w.state().equals("running"), "waits a moment, because a game may restart itself"); run(w, 24, false, 0, 0); was(w, "failed", "gone", "the game's process ending counts");
+        w = start(true); run(w, 4, true, 100, 0); run(w, 60, false, 100, 0); was(w, "running", "", "unless something is still working hard, in case it was misread");
         w = start(true); run(w, 10, true, 100, 0); run(w, 4, false, 0, 0); run(w, 20, true, 100, 0); was(w, "running", "", "a game that restarts itself doesn't");
         w = start(false); w.ended(t += 3000, 1); was(w, "failed", "gone", "Windows closing before a picture counts"); ok(w.json("1", t).toString().contains("code 1"), "with its exit code");
         w = start(true); w.broke(t, "Cannot load selected OpenGL driver"); was(w, "failed", "engine", "the engine giving up counts");
@@ -50,11 +51,12 @@ public class WatchTest {
         w = new LaunchWatch(EXE, true); t = 0; run(w, 100, false, 0, -1); ok(w.state().equals("running"), "the first start may unpack files for a while before Windows says anything");
         // Pictures.
         w = start(true); run(w, 30, true, 90, 0); w.drawn(t); run(w, 16, true, 90, 30); ok(w.state().equals("running"), "a first picture alone isn't enough"); run(w, 10, true, 90, 30); was(w, "works", "", "it must keep running for 20 seconds");
-        w = start(true); w.drawn(t += 1000); run(w, 12, true, 90, 30); run(w, 12, false, 0, 0); was(w, "failed", "closed", "closing right after the first picture isn't working");
+        w = start(true); w.drawn(t += 1000); run(w, 12, true, 90, 30); run(w, 40, false, 0, 0); was(w, "failed", "closed", "closing right after the first picture isn't working");
         w = start(true); w.drawn(t += 1000); run(w, 12, true, 90, 30); w.line(t += 100, CRASH); run(w, 30, true, 0, 0); was(w, "failed", "closed", "nor is crashing then");
         w = start(true); w.drawn(t += 1000); run(w, 12, true, 90, 30); run(w, 600, true, 90, 0); was(w, "running", "", "a game that has drawn is never closed while it's alive");
         w = start(false); w.drawn(t += 1000); run(w, 30, true, 90, 30); w.line(t += 100, CRASH); run(w, 60, false, 0, 0); was(w, "works", "", "in normal use nothing happens after that");
         w = start(true); w.drawn(t += 1000); w.frames(t, 4); run(w, 100, true, 0, 0); was(w, "failed", "message", "Unity's own error window isn't the game");
+        w = start(true); w.drawn(t += 1000); run(w, 600, true, 60, 0); was(w, "running", "", "but anything that keeps working after drawing is left alone");
         w = start(true); run(w, 6, true, 90, 0); w.drawn(t); for (int i = 0; i < 300; i++) { t += 2000; w.processes(t, true, cpu += 100); w.check(t); } was(w, "running", "", "without a frame counter it never guesses");
         w.closing(t); was(w, "unsure", "", "so closing it asks the person");
         // The person.

@@ -74,11 +74,13 @@ tries() { find | grep -oE '"res":"'$1'"' | wc -l; }
 adb exec-out screencap -p > $O/find-offer.png
 adb shell input keyevent KEYCODE_BUTTON_A # "Find settings that work" is already chosen
 T=$SECONDS; SHOT=; while [ $((SECONDS-T)) -lt 420 ]; do
-  [ -z "$SHOT" ] && [ "$(who)" = XServerDisplayActivity ] && { sleep 1; adb exec-out screencap -p > $O/find-game.png; adb shell screencap -p -d "$(adb shell dumpsys SurfaceFlinger --display-id 2>/dev/null | sed -n '2s/Display \([0-9]*\).*/\1/p')" > $O/find-phone.png 2>/dev/null; SHOT=1; }
+  [ -z "$SHOT" ] && [ "$(who)" = XServerDisplayActivity ] && { sleep 1; adb exec-out screencap -p > $O/find-game.png; adb shell uiautomator dump /sdcard/try.xml > /dev/null 2>&1; adb shell cat /sdcard/try.xml > $O/try.xml 2>/dev/null; SHOT=1; }
   [ "$(tries failed)" -ge 8 ] && break; sleep 3; done
 sleep 12; adb exec-out screencap -p > $O/find-end.png
 find | grep -oE '"text":"[^"]*"|"res":"[^"]*"|"why":"[^"]*"' | cut -c1-120
 [ "$(tries failed)" = 8 ] && find | grep -q '"on":false' && say "eight tries, then it stopped by itself, after $((SECONDS-T)) seconds" || { echo "::error::The search ran $(tries failed) tries."; find | cut -c1-600; BAD=1; }
+grep -oE 'text="[^"]+"[^>]*bounds="[^"]*"' $O/try.xml | sed -E 's/ (resource-id|index|class|package|content-desc|checkable|checked|clickable|enabled|focusable|scrollable|long-clickable|password|selected)="[^"]*"//g' | head
+grep -q 'text="Try [1-8] of 8' $O/try.xml && grep -q 'text="Stop looking"' $O/try.xml && say "the loading screen shows the try and a way to stop" || echo "::warning::Couldn't read the loading screen."
 expect "after the search" "MainActivity DashActivity"
 adb shell "sed 's/&quot;/\"/g' $X" | grep -oE '"tunes":\{"alpha":\{[^}]*\}' | grep -q '"dxvk":"2.3.1"' && say "the settings from before are untouched" || { echo "::error::The search changed the settings."; BAD=1; }
 adb shell input keyevent KEYCODE_BUTTON_A; sleep 4 # Copy report
