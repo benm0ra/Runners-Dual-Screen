@@ -12,6 +12,8 @@ keytool -genkeypair -keystore test.jks -storepass testing -keypass testing -alia
 "$BT/zipalign" -p -f 4 $APK aligned.apk && mv aligned.apk $APK && "$BT/apksigner" sign --ks test.jks --ks-pass pass:testing $APK || exit 1
 two_screens
 adb root; adb wait-for-device; sleep 3
+# Android is busy for a while after its first start, and on a slow test machine even its own System UI stops responding then.
+for i in $(seq 1 24); do [ "$(adb shell cat /proc/loadavg | cut -d. -f1)" -lt 3 ] && break; sleep 10; done
 adb install --no-incremental -g $APK || exit 1 # an incremental one is undone when adb restarts
 adb logcat -G 16M; adb logcat -c
 V=$(grep -oE 'LATEST_VERSION = [0-9]+' app/src/main/java/com/winlator/cmod/xenvironment/ImageFsInstaller.java | grep -oE '[0-9]+')
