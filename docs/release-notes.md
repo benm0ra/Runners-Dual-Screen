@@ -9,6 +9,7 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 
 ### New in 1.11
 - **Cluster and map on the phone, if you want them.** Turn it on in Setup, Screens. While you drive, open Live on the phone, drag a box around the game's cluster or map, and that part shows large on the second screen. It's off by default and only works while Live is open, because copying takes a little speed. Not yet tried on a real Thor.
+- **Reports are quicker and safer to make.** The app no longer searches the Thor's whole storage for the game's log.
 
 ### New in 1.10
 - **Menu sounds.** Moving, picking, switching tabs, the phone's keys and launching all have their own. They're original, and never play over a running game.

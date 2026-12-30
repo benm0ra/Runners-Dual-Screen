@@ -78,7 +78,8 @@ find | grep -oE '"text":"[^"]*"|"res":"[^"]*"|"why":"[^"]*"' | cut -c1-120
 [ "$(tries failed)" = 8 ] && find | grep -q '"on":false' && say "eight tries, then it stopped by itself, after $((SECONDS-T)) seconds" || { echo "::error::The search ran $(tries failed) tries."; find | cut -c1-600; BAD=1; }
 expect "after the search" "MainActivity DashActivity"
 adb shell "sed 's/&quot;/\"/g' $X" | grep -oE '"tunes":\{"alpha":\{[^}]*\}' | grep -q '"dxvk":"2.3.1"' && say "the settings from before are untouched" || { echo "::error::The search changed the settings."; BAD=1; }
-adb shell input keyevent KEYCODE_BUTTON_A; sleep 4 # Copy report
+for i in 1 2 3; do adb shell input keyevent KEYCODE_BUTTON_A # Copy report. A slow machine can miss the press
+  for j in 1 2 3 4 5; do sleep 2; adb shell ls /sdcard/RunnersDualScreen/logs/report.txt > /dev/null 2>&1 && break 2; done; echo "::warning::No report yet"; ui texts; done; sleep 2
 adb shell "grep -c '^Try ' /sdcard/RunnersDualScreen/logs/report.txt" | grep -q 8 && say "the report lists every try" || { echo "::error::The report doesn't list the tries."; BAD=1; }
 adb shell "grep -A6 '^Try 1' /sdcard/RunnersDualScreen/logs/report.txt" | cut -c1-200
 [ -n "$ASIDE" ] && [ "$(adb shell cat $V/intro.mp4 | tr -d '\r')" = video ] && say "the game's video was set aside for one try and put back" || { echo "::error::The video: aside '$ASIDE'"; adb shell ls -l $V; BAD=1; }

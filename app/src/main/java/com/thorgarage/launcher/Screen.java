@@ -682,12 +682,13 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 + "\nUnity: " + prefs().getString(kind + ".unity", "unknown") + " " + prefs().getString(kind + ".backend", "unknown") + "\nTune: " + json + "\n\n";
             try { r += exeOf(kind) == null ? "Not imported" : shortcut(kind, settings(json), container); }
             catch (Exception e) { r += e; }
+            File saved = new File(RunLog.dir(), "report.txt");
+            try { RunLog.dir().mkdirs(); Core.write(saved, r); } catch (IOException ignored) {} // the short version, in case the rest goes wrong
             try {
                 r += LaunchWatch.history(new JSONObject(prefs().getString("data", "{}")).optJSONObject("find"));
                 r += RunLog.summary(new File(com.winlator.cmod.xenvironment.ImageFs.find(Screen.this).getRootDir(), "home/xuser-" + container + "/.wine"), exeOf(kind) == null ? null : exeOf(kind).getParentFile());
-                RunLog.dir().mkdirs();
-                Core.write(new File(RunLog.dir(), "report.txt"), r);
-            } catch (Exception e) { r += "\n" + e; }
+                Core.write(saved, r);
+            } catch (Exception | StackOverflowError | OutOfMemoryError e) { r += "\n" + e; }
             return r;
         }
 

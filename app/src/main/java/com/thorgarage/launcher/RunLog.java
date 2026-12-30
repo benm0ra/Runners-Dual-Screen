@@ -323,10 +323,10 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
         else for (int i = 0; i < files.length && i < 40; i++) b.append(files[i].getName()).append(files[i].isDirectory() ? "/" : " " + files[i].length()).append('\n');
         b.append("\n--- Last run").append(first().isFile() ? "\n" + pick(first(), 90, 170) : ": no log yet. Launch the game once, then copy the report again.\n");
         if (rest().isFile()) b.append("\n--- Last run, end\n").append(pick(rest(), 0, 120));
-        File crash = newest(prefix, 0, null, "error.log");
+        File crash = newest(prefix, "error.log");
         if (crash != null) b.append("\n--- Unity's crash report, ").append(new java.util.Date(crash.lastModified())).append('\n').append(pick(crash, 70, 0));
         if (before().isFile()) b.append("\n--- The run before, end\n").append(pick(before(), 0, 40));
-        File player = newest(prefix, 0, null, "Player.log");
+        File player = newest(prefix, "Player.log");
         b.append("\n--- Game's own log\n").append(player == null ? "None, so the game stopped before Unity started\n"
             : (player.lastModified() < first().lastModified() - 3_600_000L ? "(from an older run)\n" : "") + pick(player, 60, 80));
         return b.length() > 60_000 ? b.substring(0, 60_000) : b.toString();
@@ -355,12 +355,21 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
     private static File before() { return new File(dir(), "run-before.txt"); }
 
     /** Unity writes error.log under Temp when it crashes, and Player.log under AppData/LocalLow/company/game. */
+    static File newest(File prefix, String name) {
+        File best = null;
+        File[] users = new File(prefix, "drive_c/users").listFiles();
+        if (users != null) for (File u : users) if (!java.nio.file.Files.isSymbolicLink(u.toPath()))
+            for (String in : new String[] {"AppData/LocalLow", "AppData/Local/Temp", "Temp"}) best = newest(new File(u, in), 0, best, name);
+        return best;
+    }
+
+    /** Never through a link: Windows' folders have some that lead out into all of the Thor's storage, and searching that takes minutes. */
     private static File newest(File d, int depth, File best, String name) {
-        File[] in = depth > 9 ? null : d.listFiles();
+        File[] in = depth > 5 || java.nio.file.Files.isSymbolicLink(d.toPath()) ? null : d.listFiles();
         if (in == null) return best;
         for (File f : in) {
             if (f.isFile() && f.getName().equals(name) && (best == null || f.lastModified() > best.lastModified())) best = f;
-            else if (f.isDirectory() && (depth != 1 || f.getName().equals("users")) && !f.getName().equals("dosdevices")) best = newest(f, depth + 1, best, name);
+            else if (f.isDirectory()) best = newest(f, depth + 1, best, name);
         }
         return best;
     }
