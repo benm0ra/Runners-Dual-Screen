@@ -11,7 +11,9 @@ let tab = "profiles", dashHere = false, part = "", expOpen = false, demo = 0, li
 function load() {
   let d = {};
   try { d = JSON.parse(Native.getData() || "{}"); } catch (e) {}
-  d = Object.assign({ current: "alpha", tunes: {}, saved: [], drivers: [], memory: {}, good: {}, run: null, auto: null, find: null, dash: true, swap: false, log: [], memo: {}, custom: {}, music: true }, d);
+  d = Object.assign({ current: "alpha", tunes: {}, saved: [], drivers: [], memory: {}, good: {}, run: null, auto: null, find: null, dash: true, swap: false, log: [], memo: {}, custom: {} }, d);
+  if (![0, 1, 2].includes(d.audio)) d.audio = d.music === false ? 1 : 0; // 0 everything, 1 without music, 2 silent
+  delete d.music;
   for (const k of KINDS) { d.tunes[k] = Object.assign({}, DEFAULTS, d.tunes[k]); d.memory[k] = d.memory[k] || {}; }
   return d;
 }
@@ -60,6 +62,18 @@ function car(kind, lit) {
 }
 const clock = () => new Date().toLocaleDateString("en", { weekday: "short" }) + " " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const goLabel = () => N.storage ? (build().path && build().ok ? "Launch " : "Import ") + TITLE[D.current] : "Allow file access";
+/* ---------- sound ---------- */
+
+const AUDIO = [["Music and sounds", "Sound is back on"], ["Sounds only", "Music off"], ["Silent", "All sound off"]];
+/* Never while a game runs, because then its own sound is what matters. */
+function sfx(name) { if (D.audio < 2 && !running() && !N.playing) Native.sfx(name); }
+function audioTo(n) {
+  D.audio = n; save(); render();
+  if (n < 2) sfx("pick");
+  toast(AUDIO[n][1]);
+}
+const audioButton = () => `<button class="mute" data-act="audio" aria-label="Sound: ${AUDIO[D.audio][0]}. Press to change."><svg viewBox="0 0 44 24" aria-hidden="true"><path d="M2 9h5l7-6v18l-7-6H2z"/>${D.audio === 2 ? `<path class="x" d="M20 7l10 10M30 7L20 17"/>` : `<path class="w" d="M18 8q4 4 0 8M22 5q7 7 0 14"/>${D.audio === 0 ? `<path d="M41 2v13a3.5 3 0 1 1-2-2.700V6l-6 1.500v10a3.500 3 0 1 1-2-2.700V5z"/>` : ""}`}</svg></button>`;
+
 function sign() {
   const bay = k => {
     const b = build(k), sel = D.current === k;
@@ -68,7 +82,7 @@ function sign() {
   };
   const ready = build().path && build().ok;
   return `<div class="room" aria-hidden="true"><i class="tube"></i><i class="floor"></i>${car(D.current, ready)}</div>
-    <section class="tape" aria-label="Choose a build"><h1 class="vh">Runners Dual Screen</h1><div class="osd"><span class="clock">${clock()}</span><span>${N.battery.level}%</span></div>
+    <section class="tape" aria-label="Choose a build"><h1 class="vh">Runners Dual Screen</h1><div class="osd"><span class="clock">${clock()}</span>${audioButton()}<span>${N.battery.level}%</span></div>
     <div class="bays">${KINDS.map(bay).join("")}</div>
     <button class="go big" data-act="go">${goLabel()}</button></section>`;
 }
@@ -160,8 +174,9 @@ const SETUP = {
   },
   screens() {
     return (N.displays > 1 ? sw("dash", "Phone on the other screen", "Launch, switch tunes, read news, see your run log and keep notes there.", D.dash && !N.phoneClosed) + sw("swap", "Swap screens", "Plays the game on the phone's screen and moves the phone to the main one.", D.swap) : "") +
-      sw("music", "Menu music", N.track ? "Playing " + esc(N.track) + ". Stops when a game starts." : "No track yet. Choose any song on your Thor.", D.music && N.track) +
-      `<div class="row" style="margin-top:8px"><button class="btn" data-act="track">${N.track ? "Change track" : "Choose a track"}</button></div>`;
+      `<div class="step"><h3>Menu sound</h3><p class="note">${N.track ? "The music is " + esc(N.track) + "." : "There's no music yet. Choose any song on your Thor."} It all stops when a game starts. Y on the controller switches too: once for no music, twice for silence, three times to bring it back.</p>
+      <div class="seg" role="group" aria-label="Menu sound">${AUDIO.map(([l], i) => `<button data-audio="${i}" aria-pressed="${D.audio === i}">${l}</button>`).join("")}</div>
+      <div class="row"><button class="btn" data-act="track">${N.track ? "Change track" : "Choose a track"}</button>${N.ownTrack && N.beat ? `<button class="btn" data-act="clearTrack">Use the built-in beat</button>` : ""}</div></div>`;
   },
   help() {
     return findPanel() + `<div class="step"><h3>If a build won't run well</h3><p class="note">Say what went wrong and get the next thing to try.</p><div class="row"><button class="btn main" data-act="rate">Get help with the last run</button></div></div>
@@ -244,7 +259,7 @@ function working(t) { sheet(`<h2>${esc(t)}</h2><p class="note">This takes a few 
 
 function render() {
   document.body.classList.toggle("lcdon", isDash || dashHere);
-  Native.music(!isDash && D.music && (!dashHere || demo > 0));
+  Native.music(!isDash && D.audio === 0 && (!dashHere || demo > 0));
   if (isDash || dashHere) return renderDash();
   const keep = $(".body") && $(".body").scrollTop, page = app.scrollTop, f = focusKey();
   const newest = (posts()[0] || {}).url || "";
@@ -429,7 +444,7 @@ function browse(path, mode) {
       tune().driver = id; changed();
       return toast("Driver installed");
     }
-    if (mode === "audio") { const err = Native.setTrack(f.path); shut(); if (err) return tell("Can't use this track", err); D.music = true; save(); refresh(); return toast("Menu track set"); }
+    if (mode === "audio") { const err = Native.setTrack(f.path); shut(); if (err) return tell("Can't use this track", err); D.audio = 0; save(); refresh(); return toast("Menu track set"); }
     checked(JSON.parse(Native.inspect(f.path, true)), f.path, true);
   };
 }
@@ -473,6 +488,7 @@ function go(test) {
   if (!N.engine.ready) return engineSheet();
   if (!build().path || !build().ok) return startImport();
   go.at = Date.now();
+  sfx("launch");
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return start(test);
   const c = $("#card"), lines = ["Don't lift.", "No traffic tonight.", "One more run.", "Lights off."];
   c.textContent = lines[Math.floor(Math.random() * lines.length)];
@@ -700,6 +716,7 @@ function report() { Native.copy(Native.report(D.current, JSON.stringify(tune()))
 
 const changed = () => { D.memory[D.current].last = null; save(); tidyVideos(); render(); };
 const ACT = {
+  audio() { audioTo((D.audio + 1) % 3); }, clearTrack() { Native.clearTrack(); refresh(); toast("Built-in beat is back"); },
   safeAsk() {
     const f = safeState().found;
     if (!f) return render();
@@ -784,7 +801,7 @@ const ACT = {
   remove() { choose("Remove " + TITLE[D.current] + "?", build().ours ? "This deletes the unpacked game files. Your original zip isn't touched." : "This takes it off the list. The folder you picked isn't touched.", ["Remove", "Keep it"], i => { if (!i) { Native.remove(D.current); refresh(); } }); },
   track() { N.storage ? browse("", "audio") : Native.askStorage(); },
   news() { Native.newsFetch(); toast("Checking for news"); },
-  demo() { demo = Date.now(); if (!isDash) { dashHere = true; Native.music(D.music); } runDemo(); },
+  demo() { demo = Date.now(); if (!isDash) { dashHere = true; Native.music(D.audio === 0); } runDemo(); },
   phone() { demo = 0; hudOff = true; renderDash.last = ""; if (!isDash && !running()) { dashHere = false; return render(); } renderDash(); },
   phoneGo() { Native.toMain("go"); },
   memo() { ask("Memo for " + TITLE[D.current], "Parts, gear ratios, who to race next.", D.memo[D.current] || "", "text", v => { D.memo[D.current] = v; save(); render(); }, true); },
@@ -796,6 +813,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
+  if (d.act !== "go" && d.act !== "audio" && d.audio === undefined) sfx(isDash || dashHere ? "beep" : d.tab || d.part ? "shift" : "pick"); // the others have their own
   if (d.run) return rated(d.run);
   if (d.s !== undefined && layer.contains(b)) return layer.onpick(d.s);
   if (d.page) { page = d.page; hudOff = false; return renderDash(); }
@@ -809,8 +827,7 @@ document.addEventListener("click", e => {
   if (d.save) return saveWork(d.save);
   if (d.sw === "autoBackup") return Native.saveAction(D.current, b.getAttribute("aria-checked") === "true" ? "disable" : "enable", 0, "");
   if (d.key) { tune()[d.key] = d.key === "fps" ? +d.val : d.val; return changed(); }
-  if (d.sw === "music" && !N.track) return ACT.track();
-  if (d.sw === "music") { D.music = !D.music; save(); return render(); }
+  if (d.audio) return audioTo(+d.audio);
   if (d.sw === "dash") { D.dash = !(D.dash && !N.phoneClosed); save(); Native.companion(D.dash, true); N.phoneClosed = false; return render(); }
   if (d.sw === "swap") { D.swap = !D.swap; save(); return render(); }
   if (d.sw) { tune()[d.sw] = !tune()[d.sw]; return changed(); }
@@ -839,16 +856,17 @@ function nav(dir) {
     const cost = ahead + side * 4 + (v ? Math.abs(x - ax) : Math.abs(y - ay)) * .2;
     if (cost < score) { score = cost; best = e; }
   }
-  if (best) { best.focus({ preventScroll: true }); best.scrollIntoView({ block: "nearest" }); }
+  if (best) { sfx("move"); best.focus({ preventScroll: true }); best.scrollIntoView({ block: "nearest" }); }
 }
 /* The browser hides :focus while Android's focus is on the other screen, so mark the chosen control ourselves. */
 function mark() { const o = $(".cur"), e = document.activeElement; if (o && o !== e) o.classList.remove("cur"); if (e && e !== document.body) e.classList.add("cur"); }
 function pad(key) { press(key); mark(); }
 function press(key) {
   if (["up", "down", "left", "right"].includes(key)) return nav(key);
+  if (key === "y") return ACT.audio();
   if (key === "a") { const e = document.activeElement; if (focusables().includes(e)) /INPUT|TEXTAREA/.test(e.tagName) ? layer.onpick(0) : e.click(); else nav("down"); return; }
   if (layer.classList.contains("open") || isDash || dashHere) return;
-  if (key === "l1" || key === "r1") { const t = Object.keys(PAGES); tab = t[(t.indexOf(tab) + (key === "r1" ? 1 : t.length - 1)) % t.length]; render(); $(`[data-tab=${tab}]`).focus(); }
+  if (key === "l1" || key === "r1") { const t = Object.keys(PAGES); tab = t[(t.indexOf(tab) + (key === "r1" ? 1 : t.length - 1)) % t.length]; render(); $(`[data-tab=${tab}]`).focus(); sfx("shift"); }
 }
 document.addEventListener("pointerdown", () => document.body.classList.remove("pad"));
 
@@ -857,6 +875,7 @@ document.addEventListener("pointerdown", () => document.body.classList.remove("p
 window.onNative = (type, data) => {
   if (type === "pad") return pad(data);
   if (type === "back") {
+    if (layer.classList.contains("open") || dashHere) sfx("back");
     if (layer.classList.contains("open")) { if (closeSheet) closeSheet(); return; }
     if (dashHere) return ACT.closeDash();
     return Native.close();

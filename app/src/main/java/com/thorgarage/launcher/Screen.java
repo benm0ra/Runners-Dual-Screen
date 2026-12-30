@@ -124,6 +124,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             case KeyEvent.KEYCODE_DPAD_LEFT: if (!editing) k = "left"; break;
             case KeyEvent.KEYCODE_DPAD_RIGHT: if (!editing) k = "right"; break;
             case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_BUTTON_A: k = "a"; break;
+            case KeyEvent.KEYCODE_BUTTON_Y: k = "y"; break;
             case KeyEvent.KEYCODE_BUTTON_L1: k = "l1"; break;
             case KeyEvent.KEYCODE_BUTTON_R1: k = "r1"; break;
             case KeyEvent.KEYCODE_BUTTON_B:
@@ -501,6 +502,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 .put("charging", b.getIntExtra("plugged", 0) != 0);
             return o.put("builds", builds).put("battery", bat).put("playing", playing).put("phoneClosed", phoneClosed).put("engine", new JSONObject().put("ready", engineReady()).put("progress", Engine.progress).put("error", Engine.error))
                 .put("update", updateState()).put("storage", hasStorage()).put("displays", displays().length).put("busy", busy).put("itch", itchState()).put("newsAt", prefs().getLong("news.at", 0))
+                .put("ownTrack", track().isFile()).put("beat", getResources().getIdentifier("menu", "raw", getPackageName()) != 0)
                 .put("track", track().isFile() ? prefs().getString("track", "Your track") : getResources().getIdentifier("menu", "raw", getPackageName()) != 0 ? "Built-in beat" : "").toString();
         }
 
@@ -768,6 +770,15 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 return "";
             } catch (IOException e) { tmp.delete(); return String.valueOf(e.getMessage()); }
         }
+
+        /** Back to the beat that comes with the app. */
+        @JavascriptInterface public void clearTrack() {
+            track().delete();
+            prefs().edit().remove("track").apply();
+            runOnUiThread(new Runnable() { public void run() { trackChanged(); } });
+        }
+
+        @JavascriptInterface public void sfx(String name) { Sounds.play(getApplicationContext(), name); }
 
         @JavascriptInterface public void music(final boolean on) {
             runOnUiThread(new Runnable() { public void run() { Screen.this.music(on); } });

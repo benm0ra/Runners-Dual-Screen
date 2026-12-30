@@ -132,3 +132,4 @@ body.lcdon:after{opacity:.35}body.lcdon:before{opacity:.25;animation:none}
 /* Auto Tune results and save slots */
 .tests{list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--line)}.tests li{display:flex;justify-content:space-between;gap:12px;padding:7px 5px 7px 0;border-bottom:1px solid var(--line);font-size:15px}.tests b{font-weight:600}.tests span{color:var(--dim);text-align:right;flex:none}.tests .out b{color:var(--dim);text-decoration:line-through}
 .found{margin:10px 0;padding:0;list-style:none;border-top:1px solid var(--line)}.found li{padding:8px 0;border-bottom:1px solid var(--line);font-weight:600}
+.osd{align-items:center;height:28px}.mute{pointer-events:auto;margin:-9px 0;padding:9px 14px;height:46px;background:none;border:0;color:inherit}.mute svg{display:block;width:51px;height:28px;fill:#fff;overflow:visible;filter:drop-shadow(1px 0 #e11a)}.mute .w,.mute .x{fill:none;stroke:#fff;stroke-width:2.4}.mute .x{stroke:#ff3b30}

@@ -1,6 +1,5 @@
 package com.thorgarage.launcher;
 
-import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.os.Bundle;
 
@@ -14,7 +13,7 @@ public class MainActivity extends Screen {
     @Override void music(boolean on) {
         if (!on || !visible) { if (player != null && player.isPlaying()) player.pause(); return; }
         if (player != null && player.isPlaying()) return;
-        if (((AudioManager) getSystemService(AUDIO_SERVICE)).isMusicActive()) return; // don't play over the user's own music
+        if (Sounds.othersPlaying(this)) return; // don't play over the user's own music
         if (player == null) {
             java.io.File track = track();
             int bundled = getResources().getIdentifier("menu", "raw", getPackageName());
@@ -42,6 +41,7 @@ public class MainActivity extends Screen {
         super.onCreate(state);
         keepAwake();
         SaveBridge.start(getApplicationContext());
+        Sounds.load(getApplicationContext());
     }
 
     @Override protected void onResume() {

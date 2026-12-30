@@ -79,7 +79,7 @@ function cleanBackup(raw,drivers){
  }
  o.saved=(Array.isArray(r.saved)?r.saved:[]).slice(0,40).map(p=>({name:text(obj(p).name,30),set:set(obj(p).set)})).filter(p=>p.name&&Object.keys(p.set).length>4);
  o.log=(Array.isArray(r.log)?r.log:[]).slice(0,30).map(obj).filter(l=>kinds.includes(l.k)&&num(l.at)).map(l=>({k:l.k,at:l.at,mins:num(l.mins),tune:text(l.tune,80),res:/^(good|slow|glitch|crash)$/.test(l.res)?l.res:"",used:num(l.used),hot:num(l.hot)}));
- o.current=kinds.includes(r.current)?r.current:"alpha";o.dash=r.dash!==false;o.swap=r.swap===true;o.music=r.music!==false;
+ o.current=kinds.includes(r.current)?r.current:"alpha";o.dash=r.dash!==false;o.swap=r.swap===true;o.audio=[0,1,2].includes(r.audio)?r.audio:r.music===false?1:0;
  return o;
 }
 /* Adds it to what is here. Anything the person already did in this install wins. */
@@ -91,7 +91,7 @@ function addBackup(d,b){
  d.saved=d.saved.concat(b.saved.filter(p=>!d.saved.some(x=>x.name===p.name)));
  const fresh=!d.log.length;
  d.log=d.log.concat(b.log.filter(l=>!d.log.some(x=>x.at===l.at))).sort((x,y)=>y.at-x.at).slice(0,30);
- if(fresh){d.current=b.current;d.dash=b.dash;d.swap=b.swap;d.music=b.music;}
+ if(fresh){d.current=b.current;d.dash=b.dash;d.swap=b.swap;d.audio=b.audio;}
  return d;
 }
 const tuneToText=(name,s)=>"Runners Dual Screen tune: "+btoa(unescape(encodeURIComponent(JSON.stringify({name,set:Object.assign({},s,{extraArgs:undefined})}))));
