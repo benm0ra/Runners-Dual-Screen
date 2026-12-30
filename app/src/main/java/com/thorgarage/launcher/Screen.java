@@ -597,7 +597,11 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             if (exe == null || !exe.getPath().startsWith(managedDir(kind).getPath() + "/")) return;
             busy = true; // blocks a new import until the old files are gone
             new Thread(new Runnable() { public void run() {
-                try { Core.delete(managedDir(kind)); } finally { busy = false; post("resume", null); }
+                try {
+                    File gone = new File(managedDir(kind).getParentFile(), "." + kind + ".new"); // so half a game is never found again
+                    clearUnfinished(kind);
+                    Core.delete(managedDir(kind).renameTo(gone) ? gone : managedDir(kind));
+                } finally { busy = false; post("resume", null); }
             } }).start();
         }
 
@@ -683,6 +687,41 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             return r;
         }
 
+        /** As a file, because it's too long for a chat message. */
+        @JavascriptInterface public String share(String text) {
+            try {
+                File dir = updateDir(), f = new File(dir, "Runners report.txt"); // a folder other apps may be given a file from
+                if (!dir.isDirectory() && !dir.mkdirs()) return "Couldn't save the report.";
+                Core.write(f, text);
+                Uri uri = androidx.core.content.FileProvider.getUriForFile(Screen.this, getPackageName() + ".tileprovider", f);
+                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, f.getName()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                send.setClipData(ClipData.newRawUri("", uri));
+                startActivity(Intent.createChooser(send, "Share report"));
+                return "";
+            } catch (Exception e) { return "Couldn't share the report. " + readable(e); }
+        }
+
+        // ---- the copy outside the app
+        @JavascriptInterface public String safe() { return SaveBridge.safeState(Screen.this); }
+        @JavascriptInterface public void safeBring() { SaveBridge.bring(Screen.this); }
+        @JavascriptInterface public void safeDone(boolean fresh) { SaveBridge.bringDone(getApplicationContext(), fresh); }
+
+        /** Games this app unpacked before it was uninstalled. They're still there, so they only need adding again. */
+        @JavascriptInterface public String findGames() {
+            org.json.JSONArray added = new org.json.JSONArray();
+            if (busy || SaveBridge.working || !hasStorage()) return "[]";
+            for (String k : Safe.KINDS) {
+                if (exeOf(k) != null || !managedDir(k).isDirectory()) continue;
+                try {
+                    Core.Game g = Core.findGame(managedDir(k));
+                    if (g == null || !Core.pathIsLaunchable(new File(g.dir, g.exe).getPath())) continue;
+                    remember(prefs(), k, g, "");
+                    added.put(k);
+                } catch (Exception ignored) {} // not a whole game
+            }
+            return added.toString();
+        }
+
         @JavascriptInterface public void copy(final String text) {
             runOnUiThread(new Runnable() { public void run() {
                 ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Runners Dual Screen", text));
@@ -696,7 +735,14 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
 
         @JavascriptInterface public void setUpEngine() {
             runOnUiThread(new Runnable() { public void run() {
-                if (live != null) Engine.setUp(live, new Runnable() { public void run() { post("engine", null); } });
+                if (live != null) Engine.setUp(live, new Runnable() { public void run() {
+                    if (Engine.progress < 0 && Engine.error.isEmpty() && !prefs().getString("safe.waiting", "").isEmpty()) {
+                        SaveBridge.working = true; // so the game can't start before its saves are back
+                        final Context c = getApplicationContext();
+                        new Thread(new Runnable() { public void run() { try { SaveBridge.settle(c); } finally { SaveBridge.working = false; } } }).start();
+                    }
+                    post("engine", null);
+                } });
             } });
         }
         /** Winlator's own screens, for touch controls and other advanced options. */

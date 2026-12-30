@@ -218,6 +218,20 @@ public final class SaveVault {
         }
     }
 
+    /** Whether this build has progress of its own already, so nothing older is put over it. */
+    static boolean hasProgress(File user, String kind) {
+        File[] games;
+        try { games = company(user, false).listFiles(); } catch (IOException e) { return false; } // the game never ran here
+        if (games != null) for (File game : games) if (allowed(kind, game.getName())) {
+            Limits limits = new Limits();
+            try (ZipOutputStream nowhere = new ZipOutputStream(new ByteArrayOutputStream() { @Override public void write(byte[] b, int at, int n) {} })) {
+                pack(game, "", "", nowhere, limits);
+            } catch (IOException e) { return true; } // something is there that can't be judged, so leave it alone
+            if (limits.progress()) return true;
+        }
+        return false;
+    }
+
     private static String unpack(File file, String kind, File stage, boolean safety) throws IOException {
         String prefix = "runners-v1/" + kind + "/";
         String product = null;

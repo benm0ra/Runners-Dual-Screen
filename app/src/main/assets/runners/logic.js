@@ -64,6 +64,36 @@ function cleanTune(raw){
   if(ok[k]?ok[k](raw[k]):typeof raw[k]==="boolean")o[k]=raw[k];}
  return o;
 }
+/* Only what is understood comes back from the copy outside the app, because other apps can write to that folder. */
+function cleanBackup(raw,drivers){
+ const r=raw&&typeof raw==="object"?raw:{},obj=v=>v&&typeof v==="object"?v:{},text=(v,n)=>typeof v==="string"?v.slice(0,n):"",num=v=>typeof v==="number"&&isFinite(v)?v:0;
+ const kinds=["alpha","prologue"],ids=[SLOW,CRASH,GLITCH].flat().map(x=>x[0]);
+ const set=v=>{const t=cleanTune(v);if(t.driver&&drivers&&!drivers.includes(t.driver))delete t.driver;return t;}; // added drivers went with the app
+ const o={tunes:{},good:{},custom:{},memory:{},memo:{}};
+ for(const k of kinds){
+  o.tunes[k]=Object.assign({},DEFAULTS,set(obj(r.tunes)[k]));
+  if(obj(r.good)[k])o.good[k]=Object.assign({},DEFAULTS,set(r.good[k]));
+  if(obj(r.custom)[k])o.custom[k]=set(r.custom[k]);
+  const bad=obj(obj(r.memory)[k]).bad;o.memory[k]=Array.isArray(bad)?{bad:bad.filter(x=>ids.includes(x))}:{};
+  if(text(obj(r.memo)[k],1))o.memo[k]=text(r.memo[k],5000);
+ }
+ o.saved=(Array.isArray(r.saved)?r.saved:[]).slice(0,40).map(p=>({name:text(obj(p).name,30),set:set(obj(p).set)})).filter(p=>p.name&&Object.keys(p.set).length>4);
+ o.log=(Array.isArray(r.log)?r.log:[]).slice(0,30).map(obj).filter(l=>kinds.includes(l.k)&&num(l.at)).map(l=>({k:l.k,at:l.at,mins:num(l.mins),tune:text(l.tune,80),res:/^(good|slow|glitch|crash)$/.test(l.res)?l.res:"",used:num(l.used),hot:num(l.hot)}));
+ o.current=kinds.includes(r.current)?r.current:"alpha";o.dash=r.dash!==false;o.swap=r.swap===true;o.music=r.music!==false;
+ return o;
+}
+/* Adds it to what is here. Anything the person already did in this install wins. */
+function addBackup(d,b){
+ for(const k of ["alpha","prologue"]){
+  if(same(d.tunes[k],DEFAULTS)){d.tunes[k]=b.tunes[k];d.memory[k]=b.memory[k];if(b.good[k]&&!d.good[k])d.good[k]=b.good[k];if(b.custom[k]&&!d.custom[k])d.custom[k]=b.custom[k];}
+  if(b.memo[k]&&!d.memo[k])d.memo[k]=b.memo[k];
+ }
+ d.saved=d.saved.concat(b.saved.filter(p=>!d.saved.some(x=>x.name===p.name)));
+ const fresh=!d.log.length;
+ d.log=d.log.concat(b.log.filter(l=>!d.log.some(x=>x.at===l.at))).sort((x,y)=>y.at-x.at).slice(0,30);
+ if(fresh){d.current=b.current;d.dash=b.dash;d.swap=b.swap;d.music=b.music;}
+ return d;
+}
 const tuneToText=(name,s)=>"Runners Dual Screen tune: "+btoa(unescape(encodeURIComponent(JSON.stringify({name,set:Object.assign({},s,{extraArgs:undefined})}))));
 function textToTune(text){
  try{const m=/tune:\s*([A-Za-z0-9+/=]+)/.exec(text||"");const o=JSON.parse(decodeURIComponent(escape(atob(m[1]))));
@@ -179,4 +209,4 @@ function findSay(f,ok,why){const t=findLast(f);t.res=ok?"works":"failed";t.why=o
 /* The settings to keep. */
 const findKeep=f=>Object.assign({},findTune(f,findLast(f)),{hud:f.orig.hud});
 const findCount=f=>Math.min(FIND_MAX,findList(f).length);
-if(typeof module!=="undefined")module.exports={FIND_MAX,SAFE,findNew,findList,findTune,findNext,findTake,findSay,findKeep,findCount,findLast,autoNew,autoTune,autoNext,autoTake,autoCrash,autoResult,holds,DEFAULTS,PROFILES,profileName,advise,cleanTune,tuneToText,textToTune,SLOW,CRASH,GLITCH,pick};
+if(typeof module!=="undefined")module.exports={cleanBackup,addBackup,FIND_MAX,SAFE,findNew,findList,findTune,findNext,findTake,findSay,findKeep,findCount,findLast,autoNew,autoTune,autoNext,autoTake,autoCrash,autoResult,holds,DEFAULTS,PROFILES,profileName,advise,cleanTune,tuneToText,textToTune,SLOW,CRASH,GLITCH,pick};

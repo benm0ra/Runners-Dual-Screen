@@ -36,9 +36,10 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libandroid-json-java # Maven rate-limits GitHub's runners
           JSON=/usr/share/java/com.android.json.jar
           D=app/src/main/java/com/thorgarage/launcher; mkdir -p "$RUNNER_TEMP/c"
-          javac -d "$RUNNER_TEMP/c" -cp "$JSON" $D/Core.java $D/Itch.java $D/News.java $D/Updates.java $D/LaunchWatch.java runners-test/T.java runners-test/ItchTest.java runners-test/UpdateTest.java runners-test/WatchTest.java
+          javac -d "$RUNNER_TEMP/c" -cp "$JSON" $D/Core.java $D/Itch.java $D/News.java $D/Updates.java $D/LaunchWatch.java $D/Safe.java $D/SaveVault.java runners-test/SafeTest.java runners-test/T.java runners-test/ItchTest.java runners-test/UpdateTest.java runners-test/WatchTest.java
           java -cp "$RUNNER_TEMP/c:$JSON" T
           java -cp "$RUNNER_TEMP/c:$JSON" com.thorgarage.launcher.ItchTest
+          java -cp "$RUNNER_TEMP/c:$JSON" com.thorgarage.launcher.SafeTest
           java -cp "$RUNNER_TEMP/c:$JSON" com.thorgarage.launcher.UpdateTest
           java -cp "$RUNNER_TEMP/c:$JSON" com.thorgarage.launcher.WatchTest
           javac -encoding UTF-8 -d "$RUNNER_TEMP/c" $D/FrameMeter.java $D/SaveVault.java runners-test/MeterTest.java runners-test/SaveVaultTest.java

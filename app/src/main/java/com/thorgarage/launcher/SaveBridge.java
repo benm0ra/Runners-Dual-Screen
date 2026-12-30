@@ -60,6 +60,136 @@ public final class SaveBridge {
             note = "";
         } catch (Exception e) { note = "The last automatic backup didn't work. " + reason(e); }
         prefs.edit().putString(kind + ".saveNote", note).commit();
+        keep(c);
+    }
+
+    // ---- the copy outside the app, which survives an uninstall. See Safe.
+    static File safe() { return new File(Screen.home(), "backup"); }
+    private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("garage", Context.MODE_PRIVATE); }
+    private static boolean allowed(Context c) { return c.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED; }
+
+    /** Brings that copy up to date. Not on the UI thread. */
+    static synchronized void keep(Context c) {
+        SharedPreferences p = prefs(c);
+        if (!allowed(c)) return;
+        String note = "";
+        try {
+            if (p.getString("safe.id", "").isEmpty()) {
+                if (Safe.index(safe()) != null) return; // an earlier install's. The person decides first
+                p.edit().putString("safe.id", java.util.UUID.randomUUID().toString()).commit();
+            }
+            JSONObject about = new JSONObject().put("id", p.getString("safe.id", "")).put("v", 1).put("data", p.getString("data", "{}")), builds = new JSONObject();
+            for (String k : Safe.KINDS) {
+                JSONObject names = new JSONObject();
+                for (int n = 1; n <= 10; n++) if (!p.getString(k + ".slot." + n, "").isEmpty()) names.put("" + n, p.getString(k + ".slot." + n, ""));
+                builds.put(k, new JSONObject().put("exe", p.getString(k + ".exePath", "")).put("upload", p.getString(k + ".upload", ""))
+                    .put("auto", p.getBoolean(k + ".autoSave", true)).put("names", names));
+            }
+            if (!Safe.keep(vault(c), safe(), about.put("builds", builds))) note = "Another install uses that folder now.";
+        } catch (Exception e) { note = "The last copy didn't work. " + reason(e); }
+        if (!note.equals(p.getString("safe.note", ""))) p.edit().putString("safe.note", note).commit();
+    }
+
+    /** For the page: whether the copy is kept, and what an earlier install left behind. */
+    static String safeState(Context c) {
+        try {
+            SharedPreferences p = prefs(c);
+            JSONObject o = new JSONObject().put("on", allowed(c)).put("note", p.getString("safe.note", "")).put("dir", Screen.home().getName() + "/backup");
+            JSONObject old = allowed(c) && p.getString("safe.id", "").isEmpty() ? Safe.index(safe()) : null;
+            if (old == null) return o.toString();
+            JSONObject times = new JSONObject();
+            for (String k : Safe.KINDS) {
+                File f = Safe.newest(safe(), k);
+                if (f != null) times.put(k, f.getName().startsWith("slot") ? f.lastModified() : Long.parseLong(f.getName().split("-")[0]));
+            }
+            return o.put("found", new JSONObject().put("saves", times).put("data", old.optString("data", "{}"))).toString();
+        } catch (Exception e) { return "{}"; }
+    }
+
+    /** Takes over what an earlier install left: saves, slots, their names and where the games are. The page adds the tunes, then calls bringDone. */
+    static void bring(Screen s) {
+        if (blocked(s, "safe")) return;
+        working = true;
+        Context c = s.getApplicationContext();
+        new Thread(() -> {
+            String error = "";
+            try {
+                JSONObject old = Safe.index(safe()), builds = old == null ? null : old.optJSONObject("builds");
+                if (old == null) throw new IOException("The copy isn't there any more.");
+                JSONObject went = Safe.bring(safe(), vault(c));
+                SharedPreferences p = prefs(c);
+                SharedPreferences.Editor e = p.edit().putInt("safe.left", went.optInt("left"));
+                String waiting = "";
+                for (String k : Safe.KINDS) {
+                    waiting += k + " ";
+                    JSONObject b = builds == null ? null : builds.optJSONObject(k), names = b == null ? null : b.optJSONObject("names"), moved = went.optJSONObject(k);
+                    if (b != null && !b.optBoolean("auto", true)) e.putBoolean(k + ".autoSave", false);
+                    if (names != null && moved != null) for (int n = 1; n <= 10; n++) {
+                        String name = names.optString("" + n);
+                        if (moved.has("" + n) && !name.isEmpty()) e.putString(k + ".slot." + moved.getInt("" + n), name.substring(0, Math.min(name.length(), 40)));
+                    }
+                }
+                e.putString("safe.waiting", waiting.trim()).commit();
+                for (String k : Safe.KINDS) {
+                    JSONObject b = builds == null ? null : builds.optJSONObject(k);
+                    String exe = b == null ? "" : b.optString("exe");
+                    if (!p.getString(k + ".exePath", "").isEmpty() || !exe.endsWith(".exe") || !exe.startsWith(Screen.internal().getPath() + "/") || !Core.pathIsLaunchable(exe) || !new File(exe).isFile()) continue;
+                    Core.Game g = Core.findGame(new File(exe).getParentFile());
+                    if (g != null && new File(g.dir, g.exe).getPath().equals(exe)) Screen.remember(p, k, g, b.optString("upload"));
+                }
+                settle(c);
+            } catch (Exception e) { error = reason(e); }
+            finally { working = false; }
+            Screen.post("safe", error);
+        }, "Runners-saves").start();
+    }
+
+    /** bring is complete, or the person wants a fresh start. Either way the folder is this install's from now on. */
+    static void bringDone(Context c, boolean fresh) {
+        new Thread(() -> {
+            SharedPreferences p = prefs(c);
+            try {
+                JSONObject old = Safe.index(safe());
+                if (fresh || p.getInt("safe.left", 0) > 0) Safe.aside(safe());
+                p.edit().putString("safe.id", fresh || old == null ? java.util.UUID.randomUUID().toString() : old.optString("id")).remove("safe.left").commit();
+                keep(c);
+            } catch (Exception e) { p.edit().putString("safe.note", reason(e)).commit(); }
+        }, "Runners-safe").start();
+    }
+
+    /** Puts brought-back progress where the game looks for it. That place only exists once the engine is set up, so it may have to wait. */
+    static synchronized void settle(Context c) {
+        SharedPreferences p = prefs(c);
+        String waiting = p.getString("safe.waiting", "");
+        if (waiting.isEmpty() || Engine.progress >= 0 || !Engine.ready(c)) return;
+        try {
+            Container box = new ContainerManager(c).getContainerById(Engine.container(c));
+            File user = profile(box);
+            if (new File(box.getRootDir(), ".wine/drive_c").isDirectory()) user.mkdirs(); // Windows hasn't started here yet
+            for (String k : waiting.split(" ")) {
+                learn(c, k);
+                File zip = Safe.newest(vault(c), k);
+                try { if (zip != null && !SaveVault.hasProgress(user, k)) SaveVault.restore(user, vault(c), k, zip); }
+                catch (IOException e) { p.edit().putString(k + ".saveNote", "Your progress from before is under Latest backup, but couldn't be put back by itself. " + reason(e)).commit(); }
+            }
+            p.edit().remove("safe.waiting").commit();
+        } catch (Exception e) { android.util.Log.w("Runners", "Couldn't put the saves back yet", e); }
+    }
+
+    /** When the app opens: finishes what was cut off, then brings the copy up to date. */
+    static void start(Context c) {
+        boolean unfinished = !working && !prefs(c).getString("safe.waiting", "").isEmpty();
+        if (unfinished) working = true;
+        new Thread(() -> {
+            if (unfinished) try { settle(c); } finally { working = false; }
+            keep(c);
+        }, "Runners-safe").start();
+    }
+
+    private static boolean blocked(Screen s, String type) {
+        if (!working && !Screen.busy && !Screen.playing && s.gameTask() == null) return false;
+        Screen.post(type, "Quit the game and wait for setup or transfers to finish first.");
+        return true;
     }
 
     /** The game's own files say what its save folder is called. */
@@ -118,6 +248,7 @@ public final class SaveBridge {
             catch (Exception e) { message = reason(e); }
             finally { working = false; }
             Screen.post("saves", message);
+            keep(c);
         }, "Runners-saves").start();
     }
 

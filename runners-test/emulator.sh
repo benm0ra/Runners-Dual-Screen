@@ -95,4 +95,19 @@ adb logcat -d > $O/log.txt; crashed
 adb shell "grep -o 'update.checked[^/]*' $X" | grep -q 'value="[1-9]' && say "it asked the real GitHub page for a newer version" || { echo "::warning::The update check didn't finish. GitHub limits how often its own test machines may ask."; }
 APK=Runners-Dual-Screen.apk; . runners-test/updater.sh
 adb shell "grep -q alpha.exePath $X && ls $DATA/no_backup/saves/alpha/*save.zip && ls -d $DATA/files/imagefs/home/xuser-1" > /dev/null && say "games, saves and setup are still there" || { echo "::error::The update lost something."; BAD=1; }
+
+say "uninstalling, then installing again"
+S=/sdcard/RunnersDualScreen/backup
+adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity > /dev/null; sleep 12
+adb shell "ls -R $S; cut -c1-300 $S/settings.json"; adb shell "ls $S/alpha/*save.zip && grep -q dxvk $S/settings.json" > /dev/null && say "saves and tunes are also kept outside the app" || { echo "::error::No copy outside the app."; adb shell "grep safe $X"; BAD=1; }
+adb shell "grep -q 'itch.key\|itch.iv' $S/settings.json" && { echo "::error::The key is in the copy."; BAD=1; }
+adb uninstall $P; adb shell ls $DATA 2>&1 | head -2; adb logcat -c; adb install -g $APK | tail -1
+adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity > /dev/null
+if ui wait "bring it back" 60; then
+  adb exec-out screencap -p > $O/welcome-back.png; ui tap "bring it back" && say "the new install offers to bring everything back"
+  for i in $(seq 1 80); do sleep 5; adb shell "grep -q 'safe.waiting' $X" || { adb shell "find $DATA/files/imagefs/home/xuser-1/.wine/drive_c/users -name '*.es3'" 2>/dev/null | grep -q es3 && break; }; done; sleep 5
+  adb shell "find $DATA/files/imagefs/home/xuser-1/.wine/drive_c/users -name '*.es3'" | grep es3 && say "progress is back where the game looks for it" || { echo "::error::The progress didn't come back."; adb shell "grep 'safe\|saveNote' $X; ls -R $DATA/no_backup/saves"; adb logcat -d | grep "Runners " | tail; BAD=1; }
+  adb shell "grep -q alpha.exePath $X" && say "the game was found again" || { echo "::error::The game wasn't found."; BAD=1; }
+  adb shell "cat $S/settings.json" | grep -q '"id"' && adb shell "grep -q safe.id $X" && say "and the copy is kept up to date again" || { echo "::error::The copy wasn't taken over."; BAD=1; }
+else echo "::error::The new install didn't offer anything."; ui texts; adb shell "ls -Z $S; grep safe $X"; BAD=1; fi
 crashed; [ -z "$BAD" ]

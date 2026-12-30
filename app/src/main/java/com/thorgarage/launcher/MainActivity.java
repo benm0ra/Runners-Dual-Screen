@@ -41,6 +41,7 @@ public class MainActivity extends Screen {
         if (state == null) phoneClosed = false;
         super.onCreate(state);
         keepAwake();
+        SaveBridge.start(getApplicationContext());
     }
 
     @Override protected void onResume() {
@@ -67,6 +68,8 @@ public class MainActivity extends Screen {
         // Leaving the launcher without starting a game puts the phone away too.
         if (!playing && !isChangingConfigurations() && dash != null) dash.finish();
         super.onStop();
+        final android.content.Context c = getApplicationContext();
+        new Thread(new Runnable() { public void run() { SaveBridge.keep(c); } }).start(); // tunes and notes that changed
     }
 
     @Override protected void onDestroy() {

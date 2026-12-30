@@ -155,8 +155,8 @@ const SETUP = {
       ${slots.map((s, i) => s.time ? `<button class="prof slot" data-slot="${i + 1}"><b>${esc(s.label || "Slot " + (i + 1))}</b><span>${esc(when(s.time))}</span></button>` : "").join("")}
       <div class="row">${free ? `<button class="btn main" data-slotnew="${free}">Save to a new slot</button>` : `<p class="note">All ten slots are full. Pick one to replace it.</p>`}</div></div>` +
       sw("autoBackup", "Back up after every run", "Keeps the last five on this Thor.", v.auto) + (v.autoNote ? `<p class="note bad">${esc(v.autoNote)}</p>` : "") +
-      `<div class="step"><h3>Latest backup</h3><p class="note">${v.time ? esc(when(v.time)) + (/before-restore/.test(v.latest) ? ", made just before a restore." : ".") : "None yet."} Uninstalling the app deletes slots and backups, so export the ones you care about.</p>
-      <div class="row"><button class="btn" data-save="backup">Back up now</button>${v.time ? `<button class="btn" data-save="restore">Restore it</button><button class="btn" data-save="export">Export it</button>` : ""}<button class="btn" data-save="import">Restore from a file</button></div></div>`;
+      `<div class="step"><h3>Latest backup</h3><p class="note">${v.time ? esc(when(v.time)) + (/before-restore/.test(v.latest) ? ", made just before a restore." : ".") : "None yet."}</p>
+      <div class="row"><button class="btn" data-save="backup">Back up now</button>${v.time ? `<button class="btn" data-save="restore">Restore it</button><button class="btn" data-save="export">Export it</button>` : ""}<button class="btn" data-save="import">Restore from a file</button></div></div>` + safeCard();
   },
   screens() {
     return (N.displays > 1 ? sw("dash", "Phone on the other screen", "Launch, switch tunes, read news, see your run log and keep notes there.", D.dash && !N.phoneClosed) + sw("swap", "Swap screens", "Plays the game on the phone's screen and moves the phone to the main one.", D.swap) : "") +
@@ -165,13 +165,45 @@ const SETUP = {
   },
   help() {
     return findPanel() + `<div class="step"><h3>If a build won't run well</h3><p class="note">Say what went wrong and get the next thing to try.</p><div class="row"><button class="btn main" data-act="rate">Get help with the last run</button></div></div>
-      <div class="step"><h3>Ask someone else</h3><p class="note">The report lists your Thor, build and tune, plus the log of the last launch. It's also saved in RunnersDualScreen/logs.</p><div class="row"><button class="btn" data-act="report">Copy report</button></div></div>
+      <div class="step"><h3>Ask someone else</h3><p class="note">The report lists your Thor, build and tune, plus the log of the last launch. It's also saved in RunnersDualScreen/logs.</p><div class="row"><button class="btn main" data-act="shareReport">Share report</button><button class="btn" data-act="report">Copy report</button></div></div>
       <div class="step"><h3>App version</h3><p class="note">${esc(N.update.current)}. ${N.update.version ? "Version " + esc(N.update.version) + " is available." : N.update.checked ? "No newer version when last checked, " + esc(when(N.update.checked)) + "." : "Not checked yet."}</p><div class="row"><button class="btn" data-act="updateCheck">Check for app updates</button></div></div>
       <div class="step"><h3>Advanced</h3><p class="note">Touch controls and other options live in the Winlator engine that runs the games.</p><div class="row"><button class="btn" data-act="engineSettings">Open engine settings</button></div></div>`;
   }
 };
 
 const when = t => new Date(t).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+/* ---------- the copy outside the app ---------- */
+
+const safeState = () => { try { return JSON.parse(Native.safe()); } catch (e) { return {}; } };
+function safeCard() {
+  const s = safeState(), text = s.found ? "An earlier install left a copy of its saves and tunes on this Thor." : !s.on ? "Allow file access and the app also keeps a copy where uninstalling can't delete it."
+    : s.note ? s.note : "Your slots, backups, tunes and notes are also kept in " + (s.dir || "RunnersDualScreen/backup") + ", so they're still there if you uninstall the app.";
+  return `<div class="step"><h3>If you uninstall</h3><p class="note${s.note && !s.found ? " bad" : ""}">${esc(text)}</p>${s.found ? `<div class="row"><button class="btn main" data-act="safeAsk">See what's there</button></div>` : !s.on ? `<div class="row"><button class="btn" data-act="storage">Allow file access</button></div>` : ""}</div>`;
+}
+/* After a reinstall: games are simply added again, and the rest is offered once. */
+let safeAsked = false;
+function welcomeBack() {
+  if (isDash || !N.storage || N.busy || N.playing) return false;
+  let games = [];
+  try { games = JSON.parse(Native.findGames()); } catch (e) {}
+  if (games.length) { D.current = games.includes(D.current) ? D.current : games[0]; save(); refresh(); toast("Found " + games.map(k => TITLE[k]).join(" and ") + " on this Thor"); }
+  if (safeAsked || layer.classList.contains("open") && !$(".bar.engine", layer) || !safeState().found) return false; // setup carries on behind this
+  safeAsked = true;
+  ACT.safeAsk();
+  return true;
+}
+function safeBack(error) {
+  shut();
+  if (error) return tell("Couldn't bring it back", error);
+  const s = safeState();
+  let drivers = null;
+  try { drivers = JSON.parse(Native.drivers()); } catch (e) {}
+  if (s.found) { let raw = {}; try { raw = JSON.parse(s.found.data); } catch (e) {} addBackup(D, cleanBackup(raw, drivers)); save(); }
+  Native.safeDone(false);
+  refresh();
+  toast("Everything is back");
+}
+
 function saveWork(action, slot, label) { working({ restore: "Restoring", import: "Restoring", export: "Exporting" }[action] || "Saving"); Native.saveAction(D.current, action, slot || 0, label || ""); }
 const replaceSave = (from, go) => choose("Replace your current progress?", "Your " + TITLE[D.current] + " progress is swapped for " + from + ". What you have now is backed up first.", ["Keep what I have", "Replace it"], i => { if (i) go(); });
 function slotMenu(n) {
@@ -667,6 +699,22 @@ function report() { Native.copy(Native.report(D.current, JSON.stringify(tune()))
 
 const changed = () => { D.memory[D.current].last = null; save(); tidyVideos(); render(); };
 const ACT = {
+  safeAsk() {
+    const f = safeState().found;
+    if (!f) return render();
+    let d = {};
+    try { d = cleanBackup(JSON.parse(f.data)); } catch (e) { d = cleanBackup({}); }
+    const list = KINDS.filter(k => f.saves[k]).map(k => TITLE[k] + " progress from " + when(f.saves[k])), n = d.saved.length;
+    list.push(n ? n + (n === 1 ? " saved tune" : " saved tunes") + ", your settings, run log and notes" : "Your settings, run log and notes");
+    sheet(`<h2>Welcome back</h2><p>This is still on your Thor from before:</p><ul class="found">${list.map(t => `<li>${esc(t)}</li>`).join("")}</ul><p class="note">Connect itch.io again yourself, because its key is never copied.</p><div class="row"><button class="btn main" data-s="0">Bring it back</button><button class="btn" data-s="1">Start fresh</button></div>`);
+    layer.onpick = i => {
+      shut();
+      if (+i === 0) { working("Bringing everything back"); return Native.safeBring(); }
+      choose("Start fresh?", "The old copy isn't deleted. It moves to a folder next to it called backup-old.", ["Bring it back", "Start fresh"], j => { if (j) { Native.safeDone(true); render(); } else { working("Bringing everything back"); Native.safeBring(); } });
+    };
+  },
+  share() { Native.copy(tuneToText(profileName(tune(), D.saved), tune())); toast("Tune copied"); },
+  shareReport() { const err = Native.share(Native.report(D.current, JSON.stringify(tune()))); if (err) tell("Couldn't share the report", err); },
   connect, check() { working("Checking itch.io"); Native.itchCheck(false); },
   disconnect() { choose("Disconnect itch.io?", "This removes the key from this Thor. To cancel the key itself, delete it on itch.io.", ["Disconnect", "Keep it"], i => { if (!i) { Native.itchDisconnect(); refresh(); } }); },
   download() {
@@ -710,7 +758,7 @@ const ACT = {
     sheet(`<h2>Update to ${esc(u.version)}?</h2><div class="scroll">${u.notes ? u.notes.split("\n").map(l => `<p>${esc(l)}</p>`).join("") : ""}<p class="note">${Math.round(u.size / 1e6)} MB from this app's GitHub page. Use Wi-Fi and keep the app open. Your games, tunes and saves stay as they are.</p></div><div class="row"><button class="btn main" data-s="0">Download</button><button class="btn" data-s="1">Not now</button></div>`);
     layer.onpick = i => { shut(); if (+i === 0) { importing = null; progress(); $("#pw").textContent = "Downloading the update"; Native.updateDownload(); } };
   },
-  go() { go(); }, share() { Native.copy(tuneToText(profileName(tune(), D.saved), tune())); toast("Tune copied"); },
+  go() { go(); },
   paste() {
     const t = textToTune(Native.paste());
     if (!t) return tell("No tune to paste", "Copy a tune that someone shared from Runners Dual Screen, then try again.");
@@ -831,7 +879,7 @@ window.onNative = (type, data) => {
   if (type === "engine") {
     const bar = $(".bar.engine i", layer), was = N.engine.ready;
     N = JSON.parse(Native.state());
-    if (N.engine.ready) { if (bar) shut(); render(); return was ? undefined : toast("Ready to race"); }
+    if (N.engine.ready) { if (bar) shut(); render(); if (!running() && !finding() && welcomeBack()) return; return was ? undefined : toast("Ready to race"); }
     if (N.engine.error) return engineSheet();
     if (bar) bar.style.width = Math.max(2, N.engine.progress) + "%";
     return;
@@ -851,6 +899,7 @@ window.onNative = (type, data) => {
   if (type === "updateQuiet") { const had = N.update.version; N = JSON.parse(Native.state()); if (!layer.classList.contains("open") && !dashHere) render(); if (N.update.version && !had) toast("Version " + N.update.version + " is out. See Setup"); return; }
   if (type === "updateError") { shut(); refresh(); return data ? tell("The update stopped", data) : toast("Update stopped. It carries on from here next time"); }
   if (type === "updateReady") { shut(); refresh(); return updateInstall(); }
+  if (type === "safe") return safeBack(data);
   if (type === "saves") { if ($(".sheet", layer) && !$("#pw", layer)) shut(); refresh(); return data ? tell("Saves", data) : undefined; }
   if (type === "itchQuiet") { if (!layer.classList.contains("open")) refresh(); return; }
   if (type === "imported") { importing = null; shut(); D.current = data; save(); render.build = "none"; refresh(); return toast(TITLE[data] + " imported"); }
@@ -860,6 +909,7 @@ window.onNative = (type, data) => {
     D = load(); N = JSON.parse(Native.state());
     if (!N.busy && $("#pw", layer)) shut();
     if (!isDash && Native.updateWaiting()) { render(); return updateInstall(); }
+    if (!running() && !finding() && welcomeBack()) return;
     if (!isDash && !dashHere) endRun();
     if (!isDash && D.dash && N.displays > 1) Native.companion(true, false); // it closes when you leave for another app
     render();
@@ -886,3 +936,4 @@ if (!isDash && !N.playing && (running() || finding())) {
   endRun(true); render();
   if (N.engine.ready && !N.busy && (finding() || !D.run.asked && (Date.now() - D.run.at > 8000 || outcome().state === "failed"))) askRun();
 }
+if (!running() && !finding()) welcomeBack();

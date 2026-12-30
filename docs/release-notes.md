@@ -7,6 +7,10 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 2. If Winlator Ludashi is installed, uninstall it first, because both use the same app ID. That deletes its games and settings, so back up what you need.
 3. Install the APK, open it and follow the three steps. The first launch takes a few minutes to set up.
 
+### New in 1.8
+- **Uninstalling no longer deletes your progress.** Slots, backups, tunes, run log and notes are also kept in `RunnersDualScreen/backup`. After a reinstall the app finds them, and your games, and offers to bring everything back. Your itch.io key is never copied there.
+- **Share report** sends the report as a file to Discord, mail or anything else. Look in Setup, Help.
+
 ### New in 1.7
 - **Updates inside the app.** It checks this page for new versions, then downloads, checks and installs them. Your games, tunes and saves stay. Look in Setup.
 
