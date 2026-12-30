@@ -1514,6 +1514,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             xServerView = new VulkanXServerView(this, xServer);
         }
         final XServerRendererView renderer = xServerView;
+        com.thorgarage.launcher.Mirror.source(renderer);
         renderer.setCursorVisible(false);
 
         if (renderer instanceof VulkanXServerView) {

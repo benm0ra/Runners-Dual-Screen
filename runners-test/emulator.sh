@@ -96,6 +96,14 @@ adb shell "grep -o 'update.checked[^/]*' $X" | grep -q 'value="[1-9]' && say "it
 APK=Runners-Dual-Screen.apk; . runners-test/updater.sh
 adb shell "grep -q alpha.exePath $X && ls $DATA/no_backup/saves/alpha/*save.zip && ls -d $DATA/files/imagefs/home/xuser-1" > /dev/null && say "games, saves and setup are still there" || { echo "::error::The update lost something."; BAD=1; }
 
+say "a part of the game on the phone"
+# Nothing draws in the game's window here, but its own background goes through the same copying.
+adb shell am force-stop $P; adb shell "sed 's#\(<string name=\"data\">{\)#\1\&quot;mirror\&quot;:true,\&quot;areas\&quot;:{\&quot;cluster\&quot;:[0.5,0.5,0.4,0.4]},#' $X > /data/local/tmp/g.xml && cat /data/local/tmp/g.xml > $X; grep -o 'mirror[^}]*}' $X | head -2"
+adb logcat -c; adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity > /dev/null; sleep 12
+ui tap "skip|hide|later|got it" 3 > /dev/null; ui tap "launch private alpha" 10
+for i in $(seq 1 24); do sleep 1; adb shell "grep -h 'on the phone' /sdcard/RunnersDualScreen/logs/last-run.txt" | grep . && break; done
+adb shell "grep -q 'on the phone works' /sdcard/RunnersDualScreen/logs/last-run.txt" && say "the game's screen was copied to the phone" || { echo "::warning::Nothing was copied to the phone."; who; adb shell "tail -5 /sdcard/RunnersDualScreen/logs/last-run.txt"; adb logcat -d | grep -iE "PixelCopy|chromium.*(rror)" | tail -8 | cut -c1-250; }
+crashed; sleep 12
 say "uninstalling, then installing again"
 S=/sdcard/RunnersDualScreen/backup
 adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity > /dev/null; sleep 12

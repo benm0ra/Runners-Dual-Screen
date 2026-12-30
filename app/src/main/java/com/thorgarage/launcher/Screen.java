@@ -66,6 +66,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
     void music(boolean on) {}
     void trackChanged() {}
     void typing(boolean on) {}
+    private Mirror mirror;
     File track() { return new File(getFilesDir(), "menu-track"); }
 
     @Override protected void onCreate(Bundle state) {
@@ -91,6 +92,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
     }
 
     @Override protected void onDestroy() {
+        if (mirror != null) mirror.close();
         ready = false;
         web.destroy();
         super.onDestroy();
@@ -404,7 +406,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
     boolean shown;
     // Behind a full screen game the page has nothing to draw, so it shouldn't.
     @Override protected void onStart() { super.onStart(); shown = true; web.onResume(); }
-    @Override protected void onStop() { shown = false; web.onPause(); super.onStop(); }
+    @Override protected void onStop() { shown = false; web.onPause(); if (mirror != null) mirror.hide(); super.onStop(); }
 
     /** For a screen beside the game: touches work, but the controller and keys stay with the game. */
     void keysPassBy(boolean on) {
@@ -688,6 +690,20 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             } catch (Exception e) { r += "\n" + e; }
             return r;
         }
+
+        // ---- a part of the game's picture on the phone. See Mirror.
+        /** at is the place on this page in pixels, part the piece of the game's picture from 0 to 1. Both are x, y, width, height. */
+        @JavascriptInterface public void mirror(String json) {
+            try {
+                JSONObject o = new JSONObject(json);
+                org.json.JSONArray a = o.getJSONArray("at"), p = o.getJSONArray("part");
+                final android.graphics.Rect at = new android.graphics.Rect(a.getInt(0), a.getInt(1), a.getInt(0) + a.getInt(2), a.getInt(1) + a.getInt(3));
+                final android.graphics.RectF part = new android.graphics.RectF((float) p.getDouble(0), (float) p.getDouble(1), (float) (p.getDouble(0) + p.getDouble(2)), (float) (p.getDouble(1) + p.getDouble(3)));
+                runOnUiThread(new Runnable() { public void run() { if (!playing || isDestroyed()) return; if (mirror == null) mirror = new Mirror(Screen.this); mirror.show(at, part); } });
+            } catch (JSONException ignored) {}
+        }
+        @JavascriptInterface public void mirrorOff() { runOnUiThread(new Runnable() { public void run() { if (mirror != null) mirror.hide(); } }); }
+        @JavascriptInterface public void mirrorShot() { runOnUiThread(new Runnable() { public void run() { Mirror.shot(Screen.this); } }); }
 
         /** {"url"} to open on a computer on the same Wi-Fi, or {"error"}. */
         @JavascriptInterface public String serve(String text) {
