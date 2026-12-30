@@ -446,7 +446,7 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             String now = RunLog.outcome();
             return now.isEmpty() ? prefs().getString("outcome", "{}") : now;
         }
-        @JavascriptInterface public void stopTry() { RunLog.stopSearch(); }
+        @JavascriptInterface public void stopTry() { prefs().edit().commit(); RunLog.stopSearch(); } // on disk first, because the app restarts
         /** The person's answer to "Is it working?". */
         @JavascriptInterface public void answer(boolean yes) { RunLog.answer(yes); }
         @JavascriptInterface public int videos(String kind) { File exe = known(kind) ? exeOf(kind) : null; return exe == null ? 0 : Core.videos(exe); }

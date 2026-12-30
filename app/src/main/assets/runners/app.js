@@ -542,7 +542,8 @@ function findReturn() {
   const f = D.find, o = outcome();
   if (D.run && D.run.find) D.run.asked = true;
   D.current = f.kind; tab = "setup"; part = "help";
-  const res = f.tries.length ? findTake(f, o) : "cut";
+  let res = f.tries.length ? findTake(f, o) : "cut";
+  if (f.stop && res !== "works") { res = "stopped"; f.on = false; } // Stop counts, even if the try failed by itself in the same moment
   save(); render();
   if (res === "works") return findWorked(true);
   if (res === "failed") return findNextSheet();
@@ -739,7 +740,7 @@ const ACT = {
   findStop() {
     findHush();
     D = load();
-    if (outcome().live) { Native.stopTry(); return toast("Closing the game"); } // the rest happens when the app is back
+    if (outcome().live) { if (D.find) { D.find.stop = true; save(); } Native.stopTry(); return toast("Closing the game"); } // the rest happens when the app is back
     if (D.find) D.find.on = false;
     save(); render();
     if (!isDash) findStopped(); else toast("Search stopped");

@@ -89,7 +89,7 @@ adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb shell input keyevent KE
 adb shell input keyevent KEYCODE_BUTTON_A; for i in $(seq 1 40); do [ "$(who)" = XServerDisplayActivity ] && break; sleep .3; done
 sleep 1.5; adb shell input -d 1 tap 620 590; sleep 30
 adb exec-out screencap -p > $O/find-stopped.png
-[ "$(tries stopped)" = 1 ] && [ "$(tries failed)" = 0 ] && find | grep -q '"on":false' && say "Stop on the phone ended it" || { echo "::error::Stop didn't end the search."; find | cut -c1-600; BAD=1; }
+[ $(($(tries stopped)+$(tries failed))) = 1 ] && find | grep -q '"on":false' && say "Stop on the phone ended it" || { echo "::error::Stop didn't end the search."; find | cut -c1-600; BAD=1; }
 adb logcat -d > $O/log.txt; crashed
 
 adb shell "grep -o 'update.checked[^/]*' $X" | grep -q 'value="[1-9]' && say "it asked the real GitHub page for a newer version" || { echo "::warning::The update check didn't finish. GitHub limits how often its own test machines may ask."; }

@@ -128,4 +128,8 @@ const mock=(o)=>{window.__o=Object.assign({alpha:true,prologue:true,winlator:tru
  p=await open(768,432,{});await p.click('[data-tab=setup]');await p.click('[data-part=saves]');ok(/still there if you uninstall/.test(await p.innerText('.body')),'saves say they outlive the app');await p.evaluate(()=>{$('.body').scrollTop=9999});await p.screenshot({path:out+'/saves-safe.png'});
  await p.click('[data-part=help]');await p.click('[data-act=shareReport]');ok(await p.evaluate(()=>__o.shared==='r'),'the report can be shared');await p.screenshot({path:out+'/help-share.png'});
  ok(await p.evaluate(()=>{const d={tunes:{alpha:Object.assign({},DEFAULTS,{fps:60}),prologue:Object.assign({},DEFAULTS)},memory:{alpha:{},prologue:{}},good:{},custom:{},memo:{alpha:'new'},saved:[],log:[]};addBackup(d,cleanBackup({tunes:{alpha:{fps:40},prologue:{fps:40}},memo:{alpha:'old'}}));return d.tunes.alpha.fps===60&&d.tunes.prologue.fps===40&&d.memo.alpha==='new'}),'what you did since then wins');
+ p=await open(768,432,{});await p.evaluate(()=>findStart());await p.waitForTimeout(900);
+ const mid=await p.evaluate(()=>{__o.outcome={run:String(D.run.at),state:'running',live:true};ACT.findStop();return [__o.stopped,Native.getData(),String(D.run.at)]});
+ p=await open(768,432,{seed:mid[1],outcome:{run:mid[2],state:'failed',why:'It crashed.',secs:3}});await p.waitForTimeout(80);
+ ok(mid[0]===1&&/search stopped/i.test(await p.innerText('.sheet'))&&await p.evaluate(()=>!D.find.on&&!__o.launched.length),'Stop ends the search even if the try fails in the same moment');
  ok(!errs.length,'no script errors '+errs);console.log(n+' passed');await br.close()})().catch(e=>{console.error(e);process.exit(1)});
