@@ -31,6 +31,11 @@ jobs:
           PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node runners-test/shots.js shots
           node runners-test/autotune.js
           node runners-test/finder.js
+      - name: The engine recognises the game's window
+        run: |
+          cmake -S app/src/main/cpp/ludashix11 -B "$RUNNER_TEMP/x11" -DCMAKE_BUILD_TYPE=Debug > /dev/null
+          make -C "$RUNNER_TEMP/x11" -j4 ludashix11_host 2>&1 | grep -E "error|Built"
+          "$RUNNER_TEMP/x11/ludashix11_host" --startup-content
       - name: Import, itch.io, news and launch tests
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libandroid-json-java # Maven rate-limits GitHub's runners

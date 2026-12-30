@@ -198,6 +198,20 @@ int main(int argc, char** argv) {
         if (screen.HasApplicationContent()) return 42;
         screen.HudFrame(window->id);
         if (!screen.HasApplicationContent()) return 43;
+        // DXVK presents to Wine's client window, a child that has no hints of its own. The game's window is its parent.
+        screen.ResetApplicationContent();
+        auto child = wm.CreateWindow(&client, 0x200002, window.get(), 0, 0, 1280, 720, 0, InputOutput, 24, 0, nullptr);
+        wm.MapWindow(&client, child.get());
+        screen.HudFrame(child->id);
+        if (!screen.HasApplicationContent()) return 44;
+        // Without hints anywhere, many large frames are proof enough. A few aren't.
+        screen.ResetApplicationContent();
+        auto bare = wm.CreateWindow(&client, 0x200003, wm.GetRootWindow(), 0, 0, 1280, 720, 0, InputOutput, 24, 0, nullptr);
+        wm.MapWindow(&client, bare.get());
+        for (int i = 0; i < 29; ++i) screen.HudFrame(bare->id);
+        if (screen.HasApplicationContent()) return 45;
+        screen.HudFrame(bare->id);
+        if (!screen.HasApplicationContent()) return 46;
         close(sockets[1]);
         std::cout << "PASS: native startup waits for application content, not socket startup or window mapping\n";
         return 0;

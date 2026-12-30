@@ -139,6 +139,7 @@ final class LaunchWatch {
 
     /** A real picture: many frames, or any at all when nothing is counting them. */
     synchronized boolean real() { return realAt >= 0 || drawnAt >= 0 && counterAt < 0; }
+    synchronized boolean counted() { return realAt >= 0; }
     private long since() { return realAt >= 0 ? realAt : drawnAt; }
     synchronized boolean drew() { return drawnAt >= 0 || realAt >= 0; }
 

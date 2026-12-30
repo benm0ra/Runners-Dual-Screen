@@ -36,6 +36,7 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
     private AlertDialog dialog;
     private long askAgain;
     private static com.winlator.cmod.core.Callback<String> loading;
+    private static Runnable picture;
 
     private RunLog(Activity game) {
         Intent i = game.getIntent();
@@ -176,12 +177,17 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
 
     /** Where to show what's happening on the loading screen. */
     public static void loading(com.winlator.cmod.core.Callback<String> screen) { loading = screen; }
+    /** What takes the loading screen away. */
+    public static void picture(Runnable close) { picture = close; }
     private static void say(String text) { if (loading != null) loading.call(text); }
 
     /** Pictures of the game's window, counted while the FPS counter is on. */
     public static void frames(long count) {
         RunLog log = current;
-        if (log != null) log.watch.frames(log.time(), count);
+        if (log == null) return;
+        log.watch.frames(log.time(), count);
+        // The engine may not recognise the game's window, but counted pictures are proof. Nothing may cover them then.
+        if (!log.drawn && log.watch.counted()) { drawn(); if (picture != null) picture.run(); }
     }
 
     /** The person stops the search from either screen. */

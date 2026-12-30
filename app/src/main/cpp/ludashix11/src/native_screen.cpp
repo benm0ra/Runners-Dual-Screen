@@ -375,12 +375,18 @@ void NativeScreen::HudFrame(u32 id) {
     if (window->IsRoot() || window->IsInputOnly() || window->GetWidth() <= 1 ||
         window->GetHeight() <= 1 || IsWindowFiltered(window)) return;
     if (!HasApplicationContent() && window->IsAllAncestorsMapped()) {
-        auto* hints = window->GetProperty(Atom::GetID("WM_HINTS"));
-        if (hints && hints->format == 32 && hints->GetData().size() >= 9 * sizeof(u32)) {
+        // DXVK presents to Wine's client window, a child without hints. The application window that has them is above it.
+        const int hintsAtom = Atom::GetID("WM_HINTS");
+        for (auto* w = window; w && !w->IsRoot() && !HasApplicationContent(); w = w->GetParent()) {
+            auto* hints = IsWindowFiltered(w) ? nullptr : w->GetProperty(hintsAtom);
+            if (!hints || hints->format != 32 || hints->GetData().size() < 9 * sizeof(u32)) continue;
             u32 group{};
             memcpy(&group, hints->GetData().data() + 8 * sizeof(u32), sizeof(group));
-            if (group == window->id) applicationContent.store(true, std::memory_order_release);
+            if (group == w->id) applicationContent.store(true, std::memory_order_release);
         }
+        // Whatever the hints say, a large window that keeps presenting is the game. The loading screen must never cover it.
+        if (window->GetWidth() >= 320 && window->GetHeight() >= 200 && ++startupFrames >= 30)
+            applicationContent.store(true, std::memory_order_release);
     }
     if (!hudEnabled) return;
     // A filtered Wine/Explorer desktop may contain the actual game window.

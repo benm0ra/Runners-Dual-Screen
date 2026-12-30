@@ -579,6 +579,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (!removeLoadingBarWhenBootingGames || settingsTry != null) preloaderDialog.show(R.string.starting_up);
         if (settingsTry != null) preloaderDialog.showTry(settingsTry, "Stop looking", com.thorgarage.launcher.RunLog::stopSearch);
         com.thorgarage.launcher.RunLog.loading(preloaderDialog::setStatus);
+        com.thorgarage.launcher.RunLog.picture(preloaderDialog::closeOnUiThread);
 
         inputControlsManager = new InputControlsManager(this);
         boolean useDisplayX = isDisplayXEnabled();

@@ -88,6 +88,7 @@ public class WatchTest {
         s = new Core.Settings(); s.steady = true; s.sound = false; s.otherDecoder = true; d = Core.shortcut("x", new java.io.File("/s/a.exe"), 1, s, "");
         ok(d.contains(";presentMode=fifo;") && d.contains("\nenvVars=TU_DEBUG=noconform,sysmem WINEDLLOVERRIDES=mmdevapi=d\n") && d.contains("\nbuiltinDecoder=ffmpeg\n"), "screen, sound and video settings arrive");
         d = Core.shortcut("x", new java.io.File("/s/a.exe"), 1, new Core.Settings(), ""); ok(d.contains(";presentMode=mailbox;") && !d.contains("mmdevapi") && !d.contains("builtinDecoder"), "and nothing changes without them");
+        w = start(false); w.frames(t += 100, 4); ok(!w.counted(), "a few pictures aren't the game yet"); w.frames(t += 100, 40); ok(w.counted(), "many are, so the loading screen goes away even if the engine never recognised the window");
         System.out.println(n + " launch checks passed");
     }
 }
