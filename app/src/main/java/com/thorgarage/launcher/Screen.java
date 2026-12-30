@@ -689,6 +689,16 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             return r;
         }
 
+        /** {"url"} to open on a computer on the same Wi-Fi, or {"error"}. */
+        @JavascriptInterface public String serve(String text) {
+            JSONObject o = new JSONObject();
+            try {
+                try { o.put("url", ReportServer.start(text)); } catch (IOException e) { o.put("error", readable(e)); }
+            } catch (JSONException ignored) {}
+            return o.toString();
+        }
+        @JavascriptInterface public void serveStop() { ReportServer.stop(); }
+
         /** As a file, because it's too long for a chat message. */
         @JavascriptInterface public String share(String text) {
             try {

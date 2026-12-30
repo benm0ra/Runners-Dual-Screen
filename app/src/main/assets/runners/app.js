@@ -180,7 +180,7 @@ const SETUP = {
   },
   help() {
     return findPanel() + `<div class="step"><h3>If a build won't run well</h3><p class="note">Say what went wrong and get the next thing to try.</p><div class="row"><button class="btn main" data-act="rate">Get help with the last run</button></div></div>
-      <div class="step"><h3>Ask someone else</h3><p class="note">The report lists your Thor, build and tune, plus the log of the last launch. It's also saved in RunnersDualScreen/logs.</p><div class="row"><button class="btn main" data-act="shareReport">Share report</button><button class="btn" data-act="report">Copy report</button></div></div>
+      <div class="step"><h3>Ask someone else</h3><p class="note">The report lists your Thor, build and tune, plus the log of the last launch. It's also saved in RunnersDualScreen/logs.</p><div class="row"><button class="btn main" data-act="sendReport">Open on a computer</button><button class="btn" data-act="shareReport">Share report</button><button class="btn" data-act="report">Copy report</button></div></div>
       <div class="step"><h3>App version</h3><p class="note">${esc(N.update.current)}. ${N.update.version ? "Version " + esc(N.update.version) + " is available." : N.update.checked ? "No newer version when last checked, " + esc(when(N.update.checked)) + "." : "Not checked yet."}</p><div class="row"><button class="btn" data-act="updateCheck">Check for app updates</button></div></div>
       <div class="step"><h3>Advanced</h3><p class="note">Touch controls and other options live in the Winlator engine that runs the games.</p><div class="row"><button class="btn" data-act="engineSettings">Open engine settings</button></div></div>`;
   }
@@ -710,7 +710,8 @@ function rated(result) {
     if (!dash && i === 0) go(); else toast("Changed for the next launch");
   });
 }
-function report() { Native.copy(Native.report(D.current, JSON.stringify(tune()))); toast("Report copied"); }
+function reportText() { try { return Native.report(D.current, JSON.stringify(tune())); } catch (e) { return "The report couldn't be made: " + e; } }
+function report() { try { Native.copy(reportText()); toast("Report copied"); } catch (e) { ACT.sendReport(); } }
 
 /* ---------- actions ---------- */
 
@@ -732,7 +733,13 @@ const ACT = {
     };
   },
   share() { Native.copy(tuneToText(profileName(tune(), D.saved), tune())); toast("Tune copied"); },
-  shareReport() { const err = Native.share(Native.report(D.current, JSON.stringify(tune()))); if (err) tell("Couldn't share the report", err); },
+  shareReport() { let err; try { err = Native.share(reportText()); } catch (e) { err = String(e); } if (err) tell("Couldn't share the report", err + " Try Open on a computer instead."); },
+  sendReport() {
+    const r = JSON.parse(Native.serve(reportText()));
+    if (r.error) return tell("Can't show the report", r.error);
+    sheet(`<h2>Open this on your computer</h2><p>Type it into the browser of a computer or phone on the same Wi-Fi:</p><p class="addr">${esc(r.url.replace("http://", ""))}</p><p>Then press Copy it all there, and paste it where you need it.</p><p class="note">It works until you press Done, for 15 minutes at most.</p><div class="row"><button class="btn main" data-s="0">Done</button></div>`, () => { Native.serveStop(); shut(); });
+    layer.onpick = () => { Native.serveStop(); shut(); };
+  },
   connect, check() { working("Checking itch.io"); Native.itchCheck(false); },
   disconnect() { choose("Disconnect itch.io?", "This removes the key from this Thor. To cancel the key itself, delete it on itch.io.", ["Disconnect", "Keep it"], i => { if (!i) { Native.itchDisconnect(); refresh(); } }); },
   download() {

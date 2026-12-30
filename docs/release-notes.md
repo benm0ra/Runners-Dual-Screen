@@ -10,6 +10,7 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 ### New in 1.10
 - **Menu sounds.** Moving, picking, switching tabs, the phone's keys and launching all have their own. They're original, and never play over a running game.
 - **One button for quiet.** The speaker next to the clock, or Y on the controller: once stops the music, twice silences everything, three times brings it back.
+- **Open on a computer.** Setup, Help shows a short address. Open it on a computer on the same Wi-Fi and copy the report there. Reports now also include Unity's own crash report and the run before.
 - **Max FPS no longer uses Extreme CPU mode.** The first crash on a real Thor happened with it. You can still pick Extreme under Speed.
 
 ### New in 1.9
