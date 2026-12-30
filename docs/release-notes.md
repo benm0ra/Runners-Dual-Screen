@@ -1,4 +1,4 @@
-**This is an alpha.** It passes its automated tests, including setup and a launch on a two-screen Android emulator, and on a real AYN Thor Max the Private Alpha loads and draws. Playing it hasn't been confirmed yet, and neither has its speed.
+**This is an alpha.** It passes its automated tests, including setup and a launch on a two-screen Android emulator, and on a real AYN Thor Max the Private Alpha starts and gets into a car. It has crashed once, with the Extreme CPU mode, and its speed hasn't been measured yet.
 
 Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, with a flip phone on the second screen. **It doesn't include the game.** Bring your own copy of the Prologue or Private Alpha.
 
@@ -10,6 +10,7 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 ### New in 1.10
 - **Menu sounds.** Moving, picking, switching tabs, the phone's keys and launching all have their own. They're original, and never play over a running game.
 - **One button for quiet.** The speaker next to the clock, or Y on the controller: once stops the music, twice silences everything, three times brings it back.
+- **Max FPS no longer uses Extreme CPU mode.** The first crash on a real Thor happened with it. You can still pick Extreme under Speed.
 
 ### New in 1.9
 - **Fixed: the game ran, but "Starting up…" never went away.** The loading screen didn't recognise the window the game draws in, so it stayed on top of a running game. It now goes away as soon as the game draws.
@@ -40,7 +41,7 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 
 ### Known limits
 - The car cluster is a preview only. Live speed and RPM need a game mod that isn't made yet.
-- Max FPS and the Experimental options can crash the game. Start with Balanced.
+- Extreme CPU mode and the Experimental options can crash the game. Start with Balanced.
 
 ### Something broke?
 In the app, open Setup, Help, Copy report, and paste it into a [new issue](https://github.com/benm0ra/runners-dual-screen/issues/new).

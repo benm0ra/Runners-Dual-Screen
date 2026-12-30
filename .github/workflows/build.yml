@@ -17,7 +17,7 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,8 +26,11 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - name: Interface tests
         run: |
-          mkdir -p "$RUNNER_TEMP/pw" shots && npm --prefix "$RUNNER_TEMP/pw" i playwright@1.63.0
-          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          mkdir -p "$RUNNER_TEMP/pw" shots
+          # GitHub's downloads hang now and then, which once cost a whole release
+          again() { for i in 1 2 3; do timeout 200 "$@" && return; echo "::warning::Try $i of $1 failed"; done; return 1; }
+          again npm --prefix "$RUNNER_TEMP/pw" i playwright@1.63.0
+          again "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
           PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright" node runners-test/shots.js shots
           node runners-test/autotune.js
           node runners-test/finder.js

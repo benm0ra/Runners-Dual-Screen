@@ -4,7 +4,7 @@ const PROFILES=[
  {name:"Battery",about:"540p sharpened, 30 FPS cap",set:{resolution:"960x540",sharpen:true,fps:30,preset:"PERFORMANCE",bigCores:false,fastMemory:false,frameGen:false,lowLatency:false}},
  {name:"Balanced",about:"720p, 30 FPS cap. Start here",set:{resolution:"1280x720",sharpen:false,fps:30,preset:"INTERMEDIATE",bigCores:true,fastMemory:false,frameGen:false,lowLatency:false}},
  {name:"Performance",about:"720p, no cap, faster CPU mode",set:{resolution:"1280x720",sharpen:false,fps:0,preset:"PERFORMANCE",bigCores:true,fastMemory:false,frameGen:false,lowLatency:true}},
- {name:"Max FPS",about:"540p sharpened, every speed setting. May crash",set:{resolution:"960x540",sharpen:true,fps:0,preset:"EXTREME",bigCores:true,fastMemory:true,frameGen:false,lowLatency:true}},
+ {name:"Max FPS",about:"540p sharpened, no cap, fast graphics memory",set:{resolution:"960x540",sharpen:true,fps:0,preset:"PERFORMANCE",bigCores:true,fastMemory:true,frameGen:false,lowLatency:true}},
  {name:"Smooth",about:"30 FPS shown as 60 with generated frames. Adds steering delay",set:{resolution:"1280x720",sharpen:false,fps:30,preset:"PERFORMANCE",bigCores:true,fastMemory:false,frameGen:true,lowLatency:true}}
 ];
 const same=(s,set)=>Object.keys(set).every(k=>s[k]===set[k]);
