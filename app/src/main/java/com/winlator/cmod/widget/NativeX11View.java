@@ -276,7 +276,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         int index = 0;
         for (int hz : rates) supported[index++] = hz;
         nativeRefreshRates(handle, supported);
-        nativeOptions(handle, fullscreen, cursorVisible, fpsLimit, refresh);
+        nativeOptions(handle, fullscreen, cursorVisible && pointerAwake, fpsLimit, refresh);
         if (frameGenRefresh != refresh) {
             frameGenRefresh = refresh;
             if (frameGenRequested) applyVisualOptions();
@@ -324,10 +324,26 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         if (old != 0) nativeDestroy(old);
     }
     @Override public void forceCleanup() { close(); }
-    @Override public synchronized void onPointerMove(short x, short y) {
+    /** The arrow only shows while someone moves it, so it isn't in the way when playing with a controller. */
+    private volatile boolean pointerAwake;
+    private volatile long pointerAt;
+    private static final long POINTER_REST = 2500;
+    private final Runnable pointerCheck = new Runnable() { @Override public void run() {
+        long left = POINTER_REST - (android.os.SystemClock.uptimeMillis() - pointerAt);
+        if (left > 0) { postDelayed(this, left); return; }
+        pointerAwake = false;
+        updateOptions();
+    } };
+    private void wakePointer() {
+        pointerAt = android.os.SystemClock.uptimeMillis();
+        if (pointerAwake) return;
+        pointerAwake = true;
+        post(new Runnable() { @Override public void run() { updateOptions(); removeCallbacks(pointerCheck); postDelayed(pointerCheck, POINTER_REST); } });
+    }
+    @Override public synchronized void onPointerMove(short x, short y) { wakePointer();
         if (handle != 0) nativeInput(handle, 0, x, y);
     }
-    public synchronized void moveRelative(int dx, int dy) {
+    public synchronized void moveRelative(int dx, int dy) { if (dx != 0 || dy != 0) wakePointer();
         if (handle != 0) nativeInput(handle, 3, dx, dy);
     }
     public synchronized void warpPointer(int x, int y) {
@@ -338,7 +354,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     }
     public synchronized long getFocusedWindowHandle() { return handle != 0 ? nativeFocusHandle(handle) : 0; }
     public synchronized boolean hasWindowHandle(long hwnd) { return handle != 0 && nativeHasWindow(handle, hwnd); }
-    @Override public synchronized void onPointerButtonPress(Pointer.Button button) { if (handle != 0) nativeInput(handle, 1, button.code(), 1); }
+    @Override public synchronized void onPointerButtonPress(Pointer.Button button) { wakePointer(); if (handle != 0) nativeInput(handle, 1, button.code(), 1); }
     @Override public synchronized void onPointerButtonRelease(Pointer.Button button) { if (handle != 0) nativeInput(handle, 1, button.code(), 0); }
     @Override public synchronized void onKeyPress(byte code, int keysym) { if (handle != 0) nativeInput(handle, 2, code & 255, 1); }
     @Override public synchronized void onKeyRelease(byte code) { if (handle != 0) nativeInput(handle, 2, code & 255, 0); }

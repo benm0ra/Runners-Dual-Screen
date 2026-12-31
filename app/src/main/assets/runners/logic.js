@@ -1,12 +1,14 @@
 /* Tuning rules. No screen code, so it can be tested on its own. */
-const DEFAULTS={driver:"turnip27.0.0",resolution:"1280x720",fps:30,preset:"INTERMEDIATE",dxvk:"2.3.1",bigCores:true,fastMemory:false,forceVulkan:false,hud:true,sharpen:false,frameGen:false,lowLatency:false,threads:false,extraArgs:"",steady:false,sound:true,otherDecoder:false,skipVideos:false};
+const DEFAULTS={driver:"turnip27.0.0",resolution:"960x540",fps:30,preset:"INTERMEDIATE",dxvk:"2.3.1",bigCores:true,fastMemory:false,forceVulkan:false,hud:true,sharpen:true,frameGen:false,lowLatency:false,threads:false,extraArgs:"",steady:false,sound:true,otherDecoder:false,skipVideos:false};
+/* Measured on a real Thor Max: driving through town at 540p and 30 FPS keeps the graphics chip 85% busy at its top speed, so 720p can't hold 30
+   unless the game's own graphics are lowered. Both keep the processor's memory order on. The graphics chip was the limit, and the bolder CPU modes crashed. */
 const PROFILES=[
- {name:"Battery",about:"540p sharpened, 30 FPS cap",set:{resolution:"960x540",sharpen:true,fps:30,preset:"PERFORMANCE",bigCores:false,fastMemory:false,frameGen:false,lowLatency:false}},
- {name:"Balanced",about:"720p, 30 FPS cap. Start here",set:{resolution:"1280x720",sharpen:false,fps:30,preset:"INTERMEDIATE",bigCores:true,fastMemory:false,frameGen:false,lowLatency:false}},
- {name:"Performance",about:"720p, no cap, faster CPU mode",set:{resolution:"1280x720",sharpen:false,fps:0,preset:"PERFORMANCE",bigCores:true,fastMemory:false,frameGen:false,lowLatency:true}},
- {name:"Max FPS",about:"540p sharpened, no cap, fast graphics memory",set:{resolution:"960x540",sharpen:true,fps:0,preset:"PERFORMANCE",bigCores:true,fastMemory:true,frameGen:false,lowLatency:true}},
- {name:"Smooth",about:"30 FPS shown as 60 with generated frames. Adds steering delay",set:{resolution:"1280x720",sharpen:false,fps:30,preset:"PERFORMANCE",bigCores:true,fastMemory:false,frameGen:true,lowLatency:true}}
+ {name:"Steady 30",about:"540p sharpened, held at 30. Looks good, stays cool",set:{resolution:"960x540",sharpen:true,fps:30,preset:"INTERMEDIATE",bigCores:true,fastMemory:false,frameGen:false,lowLatency:false,threads:false}},
+ {name:"High FPS",about:"480p sharpened, as fast as it goes",set:{resolution:"854x480",sharpen:true,fps:0,preset:"INTERMEDIATE",bigCores:true,fastMemory:false,frameGen:false,lowLatency:true,threads:false}}
 ];
+/* The five profiles up to 1.11, and which mode takes over: [resolution, fps, sharpen, frameGen, mode]. */
+const OLD=[["960x540",30,true,false,0],["1280x720",30,false,false,0],["1280x720",30,false,true,0],["1280x720",0,false,false,1],["960x540",0,true,false,1]];
+function fromOld(s){const o=OLD.find(o=>s.resolution===o[0]&&s.fps===o[1]&&s.sharpen===o[2]&&s.frameGen===o[3]);return o?Object.assign({},s,PROFILES[o[4]].set):s;}
 const same=(s,set)=>Object.keys(set).every(k=>s[k]===set[k]);
 const isTurnip=s=>/turnip/i.test(s.driver);
 function profileName(s,saved){
@@ -15,15 +17,15 @@ function profileName(s,saved){
  return "Custom";
 }
 const lines=s=>+s.resolution.split("x")[1];
-/* Each step: id, when it applies, what it changes, how to say it. First match wins. */
+/* Each step: id, when it applies, what it changes, how to say it. First match wins. Pixels first, because on a real Thor the graphics chip was the limit. */
 const SLOW=[
- ["cpu",s=>/COMPAT|INTERM/.test(s.preset),{preset:"PERFORMANCE"},"Use the Fast CPU mode"],
  ["720",s=>lines(s)>720,{resolution:"1280x720"},"Lower the resolution to 720p"],
  ["cores",s=>!s.bigCores,{bigCores:true},"Use the fast cores only"],
  ["540",s=>lines(s)===720,{resolution:"960x540",sharpen:true},"Drop to 540p and sharpen the picture"],
+ ["480",s=>lines(s)===540,{resolution:"854x480",sharpen:true},"Drop to 480p"],
+ ["cpu",s=>/COMPAT|INTERM/.test(s.preset),{preset:"PERFORMANCE"},"Use the Fast CPU mode"],
  ["mem",s=>!s.fastMemory&&isTurnip(s),{fastMemory:true},"Turn on fast graphics memory"],
  ["threads",s=>!s.threads,{threads:true},"Spread drawing over more cores (threaded rendering)"],
- ["480",s=>lines(s)===540,{resolution:"854x480",sharpen:true},"Drop to 480p"],
  ["extreme",s=>s.preset==="PERFORMANCE",{preset:"EXTREME"},"Use the Extreme CPU mode. It can crash after a while"],
  ["gen",s=>!s.frameGen,{frameGen:true,fps:30,lowLatency:true},"Cap at 30 and generate the frames in between"]
 ];
@@ -211,4 +213,4 @@ function findSay(f,ok,why){const t=findLast(f);t.res=ok?"works":"failed";t.why=o
 /* The settings to keep. */
 const findKeep=f=>Object.assign({},findTune(f,findLast(f)),{hud:f.orig.hud});
 const findCount=f=>Math.min(FIND_MAX,findList(f).length);
-if(typeof module!=="undefined")module.exports={cleanBackup,addBackup,FIND_MAX,SAFE,findNew,findList,findTune,findNext,findTake,findSay,findKeep,findCount,findLast,autoNew,autoTune,autoNext,autoTake,autoCrash,autoResult,holds,DEFAULTS,PROFILES,profileName,advise,cleanTune,tuneToText,textToTune,SLOW,CRASH,GLITCH,pick};
+if(typeof module!=="undefined")module.exports={cleanBackup,addBackup,FIND_MAX,SAFE,findNew,findList,findTune,findNext,findTake,findSay,findKeep,findCount,findLast,autoNew,autoTune,autoNext,autoTake,autoCrash,autoResult,holds,DEFAULTS,PROFILES,fromOld,profileName,advise,cleanTune,tuneToText,textToTune,SLOW,CRASH,GLITCH,pick};

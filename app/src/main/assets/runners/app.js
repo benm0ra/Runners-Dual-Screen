@@ -6,7 +6,7 @@ const KINDS = ["alpha", "prologue"], TITLE = { alpha: "Private Alpha", prologue:
 const isDash = location.hash === "#dash";
 let N = JSON.parse(Native.state());          // what the phone side knows
 let D = load();                               // what we remember
-let tab = "profiles", dashHere = false, part = "", expOpen = false, demo = 0, live = null, liveAt = 0, page = "", hudOff = false, closeSheet = null, importing = null;
+let tab = "performance", dashHere = false, part = "", expOpen = false, demo = 0, live = null, liveAt = 0, page = "", hudOff = false, closeSheet = null, importing = null;
 
 function load() {
   let d = {};
@@ -15,6 +15,7 @@ function load() {
   if (![0, 1, 2].includes(d.audio)) d.audio = d.music === false ? 1 : 0; // 0 everything, 1 without music, 2 silent
   delete d.music;
   for (const k of KINDS) { d.tunes[k] = Object.assign({}, DEFAULTS, d.tunes[k]); d.memory[k] = d.memory[k] || {}; }
+  if (!d.modes) { d.modes = 1; if (!d.auto || d.auto.done) for (const k of KINDS) d.tunes[k] = fromOld(d.tunes[k]); } // once, when the five profiles became two modes
   return d;
 }
 /* A tune you made by hand is kept by itself, so trying a profile never loses it. */
@@ -101,41 +102,37 @@ function steps() {
       (i.available ? `<button class="btn main" data-act="download">Download ${TITLE[D.current]}</button>` : N.itch.user ? "" : `<button class="btn main" data-act="connect">Connect itch.io</button>`) + `<button class="btn" data-act="files">Use my own files</button>`) +
     step(2, "Race", N.engine.ready ? "The car lights up when the game is ready to launch." : "The app is still setting itself up. You can bring in the game meanwhile.") + `</ol>`;
 }
+/* Fixes for a game that crashes or looks wrong. None of these is needed for a good run. */
+const more = (s, now, good) => seg("driver", "Graphics driver", "Try AYN's own if the picture breaks.", [["turnip27.0.0", "Community", "Turnip 27"], ["System", "AYN's own", "System"], ...D.drivers.map(d => [d, "Added", d])]) +
+  `<div class="row"><button class="btn" data-act="addDriver">Add a driver</button>${D.drivers.includes(s.driver) ? `<button class="btn" data-act="dropDriver">Forget ${esc(s.driver)}</button>` : ""}</div>` +
+  seg("dxvk", "Graphics translator", "Try Older if the screen stays black.", [["2.3.1", "Newer", "2.3.1"], ["1.10.3", "Older", "1.10.3"], ...s.dxvk === "wined3d" ? [["wined3d", "Basic", "WineD3D"]] : []], "DXVK") +
+  seg("preset", "CPU mode", "Safe is slowest. Extreme can crash after a while.", [["COMPATIBILITY", "Safe"], ["INTERMEDIATE", "Middle"], ["PERFORMANCE", "Fast"], ["EXTREME", "Extreme"]]) +
+  sw("sharpen", "Sharpen", "Makes 480p and 540p look clearer for a small cost.", s.sharpen) +
+  sw("bigCores", "Fast cores only", "Keeps the game off the slow battery-saving cores.", s.bigCores) +
+  sw("lowLatency", "Quicker controls", "Queues fewer frames, so steering reacts sooner.", s.lowLatency) +
+  sw("frameGen", "Frame generation", "Adds an in-between frame for each real one. Looks smoother, but steering reacts a little later.", s.frameGen) +
+  sw("fastMemory", "Fast graphics memory", isTurnip(s) ? "May raise FPS. Turn it off if you see flickering or blocks." : "Only works with a Turnip driver.", s.fastMemory, "Turnip") +
+  sw("threads", "Draw with more cores", "Edits one game setting and keeps a copy, so turning it off puts it back.", s.threads, "Threaded rendering") +
+  sw("forceVulkan", "Direct graphics", "Skips the translator. Only works if the build includes Vulkan.", s.forceVulkan, "Vulkan") +
+  sw("skipVideos", "Skip the game's videos", "For a build that sticks on its intro. Sets its video files aside and puts them back when you turn this off.", s.skipVideos) +
+  sw("otherDecoder", "Other video decoder", "Try it if videos stay black.", s.otherDecoder, "FFmpeg") +
+  sw("steady", "In step with the screen", "Try it if the picture tears or stays black.", s.steady, "FIFO") +
+  sw("sound", "Sound", "Turn it off if the game crashes while starting.", s.sound) +
+  `<div class="row" style="margin-top:12px"><button class="btn" data-act="args">${s.extraArgs ? "Launch options: " + esc(s.extraArgs) : "Add launch options"}</button></div>
+  <div class="step"><h3>Tunes</h3><div class="row"><button class="btn" data-act="saveTune">Save current tune</button>${D.saved.some(p => p.name === now) ? `<button class="btn" data-act="deleteTune">Delete ${esc(now)}</button>` : ""}<button class="btn" data-act="share">Share tune</button><button class="btn" data-act="paste">Paste tune</button><button class="btn" data-act="toOther">Copy to ${TITLE[D.current === "alpha" ? "prologue" : "alpha"]}</button></div>
+  ${good && JSON.stringify(good) !== JSON.stringify(s) ? `<div class="row"><button class="btn" data-act="lastGood">Go back to the last tune that ran well</button></div>` : ""}</div>`;
 const PAGES = {
-  profiles() {
+  performance() {
     if (firstRun()) return steps();
-    const s = tune(), now = profileName(s, D.saved), good = D.good[D.current];
-    const card = (p, i, mine) => `<button class="prof" data-prof="${i}" data-mine="${mine ? 1 : ""}" aria-pressed="${now === p.name}"><b>${esc(p.name)}</b><span>${esc(p.about || pLabel(p.set) + ", " + driverName(p.set.driver || s.driver))}</span></button>`;
-    const mine = kept();
-    return (mine ? `<button class="prof" data-prof="c" aria-pressed="${now === "Custom"}"><b>Custom</b><span>${esc("Your own settings, " + pLabel(mine) + ". Kept when you try a profile")}</span></button>` : "") + D.saved.map((p, i) => card(p, i, true)).join("") + PROFILES.map((p, i) => card(p, i)).join("") +
-      `<div class="row"><button class="btn" data-act="saveTune">Save current tune</button>${D.saved.some(p => p.name === now) ? `<button class="btn" data-act="deleteTune">Delete ${esc(now)}</button>` : ""}</div>
-      <div class="row"><button class="btn" data-act="toOther">Copy to ${TITLE[D.current === "alpha" ? "prologue" : "alpha"]}</button><button class="btn" data-act="share">Share tune</button><button class="btn" data-act="paste">Paste tune</button></div>` +
-      (good && JSON.stringify(good) !== JSON.stringify(s) ? `<div class="row"><button class="btn" data-act="lastGood">Go back to the last tune that ran well</button></div>` : "");
-  },
-  picture() {
-    return seg("resolution", "Resolution", "Lower is faster. The game's own menu may override it.", [["854x480", "480p"], ["960x540", "540p"], ["1280x720", "720p"], ["1920x1080", "1080p"]]) +
-      seg("driver", "Graphics driver", "Start with Community. Try AYN's own if the picture breaks.", [["turnip27.0.0", "Community", "Turnip 27"], ["System", "AYN's own", "System"], ...D.drivers.map(d => [d, "Added", d])]) +
-      `<div class="row"><button class="btn" data-act="addDriver">Add a driver</button>${D.drivers.includes(tune().driver) ? `<button class="btn" data-act="dropDriver">Forget ${esc(tune().driver)}</button>` : ""}</div>` +
-      seg("dxvk", "Graphics translator", "Try Older if the screen stays black.", [["2.3.1", "Newer", "2.3.1"], ["1.10.3", "Older", "1.10.3"], ...tune().dxvk === "wined3d" ? [["wined3d", "Basic", "WineD3D"]] : []], "DXVK") +
-      sw("sharpen", "Sharpen", "Makes 480p and 540p look clearer for a small cost.", tune().sharpen) +
-      sw("hud", "FPS counter", "", tune().hud);
-  },
-  speed() {
-    const s = tune(), on = [s.fastMemory, s.threads, s.forceVulkan, s.extraArgs, s.steady, !s.sound, s.otherDecoder, s.skipVideos].filter(Boolean).length;
-    return autoPanel() + seg("fps", "Frame cap", "A steady 30 often feels better than a jumpy 45.", [[30, "30"], [40, "40"], [60, "60"], [0, "Off"]]) +
-      seg("preset", "CPU mode", "How boldly Windows code is translated. Extreme is quicker, but can crash after a while.", [["COMPATIBILITY", "Safe"], ["INTERMEDIATE", "Middle"], ["PERFORMANCE", "Fast"], ["EXTREME", "Extreme"]]) +
-      sw("frameGen", "Frame generation", "Adds an in-between frame for each real one. Looks smoother, but steering reacts a little later.", s.frameGen) +
-      sw("bigCores", "Fast cores only", "Keeps the game off the slow battery-saving cores.", s.bigCores) +
-      sw("lowLatency", "Quicker controls", "Queues fewer frames, so steering reacts sooner.", s.lowLatency) +
-      `<button class="fold" data-act="experimental" aria-expanded="${expOpen}"><span><b>Experimental</b><small>${on ? on + " on. " : ""}Can raise FPS or crash the game</small></span><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 8L12 17L20 8" fill="none" stroke="currentColor" stroke-width="3"/></svg></button>` + (!expOpen ? "" :
-      sw("fastMemory", "Fast graphics memory", isTurnip(s) ? "May raise FPS. Turn it off if you see flickering or blocks." : "Only works with a Turnip driver.", s.fastMemory, "Turnip") +
-      sw("threads", "Draw with more cores", "Edits one game setting and keeps a copy, so turning it off puts it back.", s.threads, "Threaded rendering") +
-      sw("forceVulkan", "Direct graphics", "Skips the translator. Only works if the build includes Vulkan.", s.forceVulkan, "Vulkan") +
-      sw("skipVideos", "Skip the game's videos", "For a build that sticks on its intro. Sets its video files aside and puts them back when you turn this off.", s.skipVideos) +
-      sw("otherDecoder", "Other video decoder", "Try it if videos stay black.", s.otherDecoder, "FFmpeg") +
-      sw("steady", "In step with the screen", "Try it if the picture tears or stays black.", s.steady, "FIFO") +
-      sw("sound", "Sound", "Turn it off if the game crashes while starting.", s.sound) +
-      `<div class="row" style="margin-top:12px"><button class="btn" data-act="args">${s.extraArgs ? "Launch options: " + esc(s.extraArgs) : "Add launch options"}</button></div>`);
+    const s = tune(), now = profileName(s, D.saved), good = D.good[D.current], mine = kept();
+    const card = (p, i, own) => `<button class="prof" data-prof="${i}" data-mine="${own ? 1 : ""}" aria-pressed="${now === p.name}"><b>${esc(p.name)}</b><span>${esc(p.about || pLabel(p.set) + ", " + driverName(p.set.driver || s.driver))}</span></button>`;
+    return PROFILES.map((p, i) => card(p, i)).join("") + D.saved.map((p, i) => card(p, i, true)).join("") +
+      (mine ? `<button class="prof" data-prof="c" aria-pressed="${now === "Custom"}"><b>Custom</b><span>${esc("Your own settings, " + pLabel(mine) + ". Kept when you pick a mode")}</span></button>` : "") +
+      seg("resolution", "Resolution", "The biggest difference to speed. Lower is faster.", [["854x480", "480p"], ["960x540", "540p"], ["1280x720", "720p"], ["1920x1080", "1080p"]]) +
+      seg("fps", "Frame cap", "A steady 30 often feels better than a jumpy 45.", [[30, "30"], [40, "40"], [60, "60"], [0, "Off"]]) +
+      sw("hud", "FPS counter", "", s.hud) +
+      `<div class="step"><h3>Want more speed?</h3><p class="note">Lower the graphics in the game's own settings. The Thor's graphics chip is what holds it back, so this helps more than anything here. With lower graphics, 720p may hold 30 too.</p></div>` + autoPanel() +
+      `<button class="fold" data-act="experimental" aria-expanded="${expOpen}"><span><b>More settings</b><small>Only if something is wrong, or to save and share tunes</small></span><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 8L12 17L20 8" fill="none" stroke="currentColor" stroke-width="3"/></svg></button>` + (expOpen ? more(s, now, good) : "");
   },
   news() {
     const list = posts();
@@ -267,7 +264,7 @@ function render() {
   const fresh = newest && D.seen !== newest;
   app.className = render.build && render.build !== D.current ? "cut" : "";
   render.build = D.current;
-  const names = { profiles: firstRun() ? "Start" : "Profiles", picture: "Picture", speed: "Speed", news: "News", setup: "Setup" };
+  const names = { performance: firstRun() ? "Start" : "Performance", news: "News", setup: "Setup" };
   app.innerHTML = sign() + `<main class="side"><div class="tabs" role="tablist">` +
     Object.entries(names).map(([k, l]) => `<button role="tab" id="tab-${k}" aria-controls="panel" data-tab="${k}" aria-selected="${tab === k}">${l}${k === "news" && fresh ? `<u aria-label="new posts"></u>` : k === "setup" && N.update.version ? `<u aria-label="app update"></u>` : ""}</button>`).join("") +
     `</div><div class="body" id="panel" role="tabpanel" aria-labelledby="tab-${tab}"><h2 class="vh">${names[tab]}</h2>${PAGES[tab]()}</div></main>`;
@@ -369,7 +366,7 @@ const PHONE = {
   live: livePage,
   home() {
     if (finding()) return findPage();
-    const s = tune(), n = posts()[0], now = profileName(s, D.saved), quick = (kept() ? [[{ name: "Custom" }, "c", ""]] : []).concat(D.saved.slice(0, 2).map((p, i) => [p, i, 1]), PROFILES.map((p, i) => [p, i, ""])).slice(0, 6);
+    const s = tune(), n = posts()[0], now = profileName(s, D.saved), quick = PROFILES.map((p, i) => [p, i, ""]).concat(kept() ? [[{ name: "Custom" }, "c", ""]] : [], D.saved.map((p, i) => [p, i, 1])).slice(0, 6);
     return `<h1>${TITLE[D.current]}</h1><p>${esc(summary(s))}</p>${N.itch[D.current].update ? `<p class="hot">Update ready. It's under Setup on the other screen.</p>` : ""}
       <div class="picks">${KINDS.map(k => `<button class="btn" data-build="${k}" aria-pressed="${D.current === k}">${TITLE[k]}</button>`).join("")}</div>
       ${isDash && Native.hasMain() && !running() ? `<button class="btn call" data-act="phoneGo">${goLabel()}</button>` : ""}
@@ -626,7 +623,7 @@ function findWorked(back) {
   }
   if (back) { f.told = true; tidyVideos(); }
   save(); render();
-  if (back) choose("Found settings that work", TITLE[k] + " ran with this: " + findLast(f).text + ". It's in use now, and saved under Profiles. These settings are safe but slow, so Auto Tune is a good next step.", ["Launch", "Auto Tune", "It got stuck", "Close"], i => { if (i === 0) go(); if (i === 1) { tab = "speed"; render(); ACT.autoStart(); } if (i === 2) findStart(true); });
+  if (back) choose("Found settings that work", TITLE[k] + " ran with this: " + findLast(f).text + ". It's in use now, and saved under Performance. These settings are safe but slow, so Auto Tune is a good next step.", ["Launch", "Auto Tune", "It got stuck", "Close"], i => { if (i === 0) go(); if (i === 1) { tab = "performance"; render(); ACT.autoStart(); } if (i === 2) findStart(true); });
 }
 /* Videos that a try set aside go back, unless the build's own settings skip them. */
 const tidyVideos = () => { for (const k of KINDS) Native.tidyVideos(k, !!D.tunes[k].skipVideos); };
@@ -677,7 +674,7 @@ function autoReturn() {
   r.asked = true;
   if (!a || a.done || a.id !== r.auto) return save();
   const s = JSON.parse(Native.sample() || "{}"), text = a.trying.text;
-  D.current = a.kind; tab = "speed";
+  D.current = a.kind; tab = "performance";
   if (s.id === a.id && s.state === "done") { const kept = autoTake(a, s); return autoNextSheet(text, Math.round(s.fps) + " FPS on average, dipping to " + s.low + (a.runs.length < 2 ? ". The next tests are compared with this." : kept ? ". That helped, so it stays." : ". That didn't help, so it's undone.")); }
   save(); render();
   choose("That test has no result", "It needs a full minute of driving after you tap Start. What happened?", ["I quit early, try again", "It crashed or got stuck", "Stop Auto Tune"], i => {
@@ -705,7 +702,7 @@ function autoFinish() {
     D.saved = D.saved.filter(p => p.name !== "Auto Tune" && !same(s, p.set)); D.saved.unshift({ name: "Auto Tune", set });
   }
   save(); render();
-  choose("Auto Tune is done", autoVerdict(a) + (a.best ? " It's in use now, and saved under Profiles as Auto Tune." : ""), a.best ? ["Launch", "Close"] : ["Copy report", "Close"], i => { if (!i) a.best ? go() : report(); });
+  choose("Auto Tune is done", autoVerdict(a) + (a.best ? " It's in use now, and saved under Performance as Auto Tune." : ""), a.best ? ["Launch", "Close"] : ["Copy report", "Close"], i => { if (!i) a.best ? go() : report(); });
 }
 
 function askRun() {
@@ -838,7 +835,7 @@ const ACT = {
       if (!v) return;
       const p = { name: v.slice(0, 30), set: Object.assign({}, tune()) };
       delete p.set.extraArgs; delete p.set.hud;
-      if (PROFILES.some(x => x.name.toLowerCase() === v.toLowerCase())) return tell("That name is taken", "Pick a different name from the built-in profiles.");
+      if (PROFILES.some(x => x.name.toLowerCase() === v.toLowerCase())) return tell("That name is taken", "Pick a different name from the built-in modes.");
       D.saved = D.saved.filter(x => x.name !== p.name && !same(tune(), x.set)); D.saved.unshift(p); save(); render(); toast("Tune saved");
     });
   },

@@ -1,4 +1,4 @@
-**This is an alpha.** It passes its automated tests, including setup and a launch on a two-screen Android emulator, and on a real AYN Thor Max the Private Alpha starts and gets into a car. It has crashed once while driving, with the Extreme CPU mode, and its speed hasn't been measured yet.
+**This is an alpha.** It passes its automated tests, including setup and a launch on a two-screen Android emulator, and on a real AYN Thor Max the Private Alpha starts and gets into a car. It drives at about 30 FPS at 540p. It has crashed there twice, and this version should fix the likely cause.
 
 Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, with a flip phone on the second screen. **It doesn't include the game.** Bring your own copy of the Prologue or Private Alpha.
 
@@ -8,9 +8,13 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 3. Install the APK, open it and follow the three steps. The first launch takes a few minutes to set up.
 
 ### New in 1.12
-- **A likely fix for the crash while driving.** The game crashed inside Unity after 11 minutes on a real Thor. The Extreme CPU mode turned off a protection that keeps the processor cores in step, and so did Fast, which Performance, Max FPS, Battery and Smooth use. Fast now keeps it on. Extreme still turns it off, and Auto Tune no longer picks it.
+- **A likely fix for the crash while driving.** The game crashed twice on a real Thor, after 11 minutes and after one, both on Max FPS. The Extreme CPU mode turned off a protection that keeps the processor cores in step, and so did Fast, which four of the five old profiles used. Both new modes keep it on. With it on, the same game drove for more than five minutes without a crash.
+- **Two modes instead of five profiles.** Steady 30 (540p sharpened, held at 30) and High FPS (480p sharpened, no cap). Resolution, frame cap and the FPS counter sit right below, and everything else is under More settings. Your own settings and saved tunes stay.
+- **The mouse arrow hides itself** when nobody moves it.
 - **Fixed: the game crashed on a missing Windows function,** which it seems to call when it closes. The app adds that function to its own Wine. Your game files aren't changed.
-- **The run log shows the real speed.** With the FPS counter on, it writes the average and lowest FPS every minute, and keeps the game's own log next to it.
+- **The run log shows the real speed.** With the FPS counter on, it writes the average and lowest FPS every minute, and keeps the game's own log and graphics options next to it.
+
+**How fast is it?** Measured on a Thor Max: 30 FPS at 540p, with the graphics chip 64 to 88% busy. The graphics chip is the limit, so lowering the graphics in the game's own settings helps most.
 
 ### New in 1.11
 - **Cluster and map on the phone, if you want them.** Turn it on in Setup, Screens. While you drive, open Live on the phone, drag a box around the game's cluster or map, and that part shows large on the second screen. It's off by default and only works while Live is open, because copying takes a little speed. Not yet tried on a real Thor.
@@ -51,7 +55,7 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 
 ### Known limits
 - The car cluster is a preview only. Live speed and RPM need a game mod that isn't made yet.
-- Extreme CPU mode and the Experimental options can crash the game. Start with Balanced.
+- The Extreme CPU mode and other options under More settings can crash the game. Start with Steady 30.
 
 ### Something broke?
 In the app, open Setup, Help, Copy report, and paste it into a [new issue](https://github.com/benm0ra/runners-dual-screen/issues/new).

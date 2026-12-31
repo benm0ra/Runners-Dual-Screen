@@ -5,10 +5,10 @@ const world=(cpu,gpu,crash=[])=>s=>{
  if(crash.some(f=>f(s)))return null;
  const c=cpu*({COMPATIBILITY:.6,INTERMEDIATE:.8,PERFORMANCE:1,EXTREME:1.08}[s.preset])*(s.bigCores?1:.85)*(s.threads?1.1:1),g=gpu/PX[s.resolution]*(s.fastMemory?1.06:1),fps=Math.min(c,g);
  return{fps,low:Math.floor(fps*.88),gpu:Math.round(100*fps/g)};};
-const drive=(w,target,over)=>{const a=L.autoNew('alpha',Object.assign({},L.DEFAULTS,over),target);let guard=0;while(!a.done){if(++guard>12)throw Error('never ends');const t=L.autoTune(a);if(t.fps!==0||t.frameGen||!t.hud)throw Error('test must run uncapped');const r=w(t);r?L.autoTake(a,r):L.autoCrash(a)}return a};
+const drive=(w,target,over)=>{const a=L.autoNew('alpha',Object.assign({},L.DEFAULTS,{resolution:'960x540'},over),target);let guard=0;while(!a.done){if(++guard>12)throw Error('never ends');const t=L.autoTune(a);if(t.fps!==0||t.frameGen||!t.hud)throw Error('test must run uncapped');const r=w(t);r?L.autoTake(a,r):L.autoCrash(a)}return a};
 let a=drive(world(80,200),30);ok(L.autoResult(a).resolution==='1920x1080'&&L.autoResult(a).fps===30,'plenty of power raises the picture and caps at the target');
-a=drive(world(40,100),30);ok(a.runs.length===2&&L.autoResult(a).preset==='PERFORMANCE'&&L.autoResult(a).resolution==='1280x720','processor limited: faster CPU mode, picture untouched');
-a=drive(world(90,25),30);ok(L.autoResult(a).resolution==='960x540'&&L.autoResult(a).sharpen&&a.runs[1].text.includes('540p'),'graphics limited: lowers the resolution first');
+a=drive(world(40,100),30);ok(a.runs.length===2&&L.autoResult(a).preset==='PERFORMANCE'&&L.autoResult(a).resolution==='960x540','processor limited: faster CPU mode, picture untouched');
+a=drive(world(90,25),30,{resolution:'1280x720',sharpen:false});ok(L.autoResult(a).resolution==='960x540'&&L.autoResult(a).sharpen&&a.runs[1].text.includes('540p'),'graphics limited: lowers the resolution first');
 ok(!a.runs.some(r=>/Raise/.test(r.text)),'and never climbs back up');
 a=drive(world(38,100,[s=>s.preset==='PERFORMANCE']),30);ok(a.bad.includes('cpu')&&L.autoResult(a).preset!=='PERFORMANCE','a change that crashes is dropped and remembered');
 a=drive(world(22,18),60);ok(a.done&&a.runs.length<=9&&L.autoResult(a).fps===30,'out of reach: ends with the best it found, capped at 30');

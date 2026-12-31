@@ -254,8 +254,19 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
                 File from = newest(dir, f[0]);
                 if (from != null && from.lastModified() >= began && from.length() < 20_000_000) java.nio.file.Files.copy(from.toPath(), new File(dir(), f[1]).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException | RuntimeException ignored) {} // the report still finds them
+            keepGameSettings(new File(dir, "user.reg"), new File(dir(), "game-settings.txt"));
         } }, "GameLog");
         t.start();
+    }
+    /** The game's options, such as its graphics quality. Only whole numbers, so nothing personal like a name goes along. */
+    private static void keepGameSettings(File reg, File to) {
+        try (BufferedReader r = new BufferedReader(new FileReader(reg)); FileWriter w = new FileWriter(to, false)) {
+            boolean in = false;
+            for (String l; (l = r.readLine()) != null; ) {
+                if (l.startsWith("[")) in = l.toUpperCase(java.util.Locale.ROOT).contains("PLANET JEM");
+                else if (in && l.contains("\"=dword:")) w.write(l + "\n");
+            }
+        } catch (IOException ignored) {}
     }
     private boolean kept;
     private File prefix;
