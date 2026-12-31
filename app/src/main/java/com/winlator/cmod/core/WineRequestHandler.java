@@ -36,13 +36,18 @@ public class WineRequestHandler {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         executor.execute(() -> {
             try {
-                serverSocket = new ServerSocket(20000);
+                serverSocket = new ServerSocket(20000, 8, java.net.InetAddress.getByName("127.0.0.1")); // only for this device
                 while (true) {
-                    Socket socket = serverSocket.accept();
-                    DataInputStream inputStream = new DataInputStream(socket.getInputStream());
-                    DataOutputStream outputStream = new DataOutputStream(socket.getOutputStream());
-                    int requestCode = inputStream.readInt();
-                    handleRequest(inputStream, outputStream, requestCode);
+                    try (Socket socket = serverSocket.accept()) {
+                        socket.setSoTimeout(5000);
+                        DataInputStream inputStream = new DataInputStream(socket.getInputStream());
+                        DataOutputStream outputStream = new DataOutputStream(socket.getOutputStream());
+                        int requestCode = inputStream.readInt();
+                        handleRequest(inputStream, outputStream, requestCode);
+                    } catch (IOException | RuntimeException e) {
+                        if (serverSocket.isClosed()) return;
+                        Log.w("WineRequestHandler", "One request failed", e); // the next one may work
+                    }
                 }
             } catch (IOException e) {
             }
@@ -75,12 +80,10 @@ public class WineRequestHandler {
 
     private void openURL(DataInputStream inputStream, DataOutputStream outputStream) throws IOException {
         int messageLength = inputStream.readInt();
+        if (messageLength <= 0 || messageLength > 65536) throw new IOException("Bad length " + messageLength);
         byte[] data = new byte[messageLength];
         inputStream.readFully(data);
-        String url = new String(data, "UTF-8");
-        Log.d("WineRequestHandler", "Received request code OPEN_URL with url " + url);
-        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-        context.startActivity(intent);
+        com.thorgarage.launcher.Screen.browse((android.app.Activity) context, new String(data, "UTF-8").replace("\0", "").trim());
     }
 
     private void getWineClipboard(DataInputStream inputStream, DataOutputStream outputStream) throws IOException {

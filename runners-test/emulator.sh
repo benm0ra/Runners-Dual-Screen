@@ -106,6 +106,10 @@ adb logcat -c; adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity 
 ui tap "skip|hide|later|got it" 3 > /dev/null; ui tap "launch private alpha" 10
 for i in $(seq 1 24); do sleep 1; adb shell "grep -h 'on the phone' /sdcard/RunnersDualScreen/logs/last-run.txt" | grep . && break; done
 adb shell "grep -q 'on the phone works' /sdcard/RunnersDualScreen/logs/last-run.txt" && say "the game's screen was copied to the phone" || { echo "::warning::Nothing was copied to the phone."; who; adb shell "tail -5 /sdcard/RunnersDualScreen/logs/last-run.txt"; adb logcat -d | grep -iE "PixelCopy|chromium.*(rror)" | tail -8 | cut -c1-250; }
+# What Windows sends when the game opens a web page: 1, the length, the address.
+adb shell "printf '\\000\\000\\000\\001\\000\\000\\000\\023https://example.com' | nc -w 2 127.0.0.1 20000"; sleep 2
+adb shell "grep -h 'web page' /sdcard/RunnersDualScreen/logs/last-run.txt" | grep "Opened a web page" && say "the game's web page opened in the real browser" || { echo "::warning::The web page didn't open."; who; }
+adb exec-out screencap -p > $O/browser.png; adb shell am force-stop com.android.chrome
 crashed; sleep 12
 say "uninstalling, then installing again"
 S=/sdcard/RunnersDualScreen/backup

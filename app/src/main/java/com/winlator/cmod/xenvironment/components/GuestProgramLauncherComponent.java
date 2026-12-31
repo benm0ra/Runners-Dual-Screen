@@ -340,11 +340,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
         boolean enableBox64Logs = preferences.getBoolean("enable_box64_logs", false);
-        boolean openWithAndroidBrowser = preferences.getBoolean("open_with_android_browser", false);
         boolean shareAndroidClipboard = preferences.getBoolean("share_android_clipboard", false);
 
-        if (openWithAndroidBrowser)
-            this.envVars.put("WINE_OPEN_WITH_ANDROID_BROWSER", "1");
+        this.envVars.put("WINE_OPEN_WITH_ANDROID_BROWSER", "1"); // Wine's own browser stays blank on today's pages, like the game's Patreon sign-in
         if (shareAndroidClipboard) {
             this.envVars.put("WINE_FROM_ANDROID_CLIPBOARD", "1");
             this.envVars.put("WINE_TO_ANDROID_CLIPBOARD", "1");

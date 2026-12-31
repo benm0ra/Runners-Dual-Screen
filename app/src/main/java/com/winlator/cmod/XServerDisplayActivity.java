@@ -887,7 +887,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 environment.onPause();
             }
 
-            ProcessHelper.pauseAllWineProcesses();
+            if (!com.thorgarage.launcher.Screen.leftForBrowser()) ProcessHelper.pauseAllWineProcesses();
         }
 
         savePlaytimeData();

@@ -398,6 +398,31 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
         if (dash != null && !dash.editing && dash.here() != gameDisplay) dash.keysPassBy(true);
     }
 
+    private static volatile long browsing;
+    /** True right after the game opened a web page over itself. It has to keep running then, or it never hears that a sign-in worked. */
+    public static boolean leftForBrowser() { return android.os.SystemClock.elapsedRealtime() - browsing < 4000; }
+
+    /** Opens a page for the game, on the other screen if there is one. The address isn't logged, because a sign-in's can be private. */
+    public static void browse(final android.app.Activity game, String url) {
+        final Uri page = Uri.parse(url);
+        String scheme = String.valueOf(page.getScheme()).toLowerCase(java.util.Locale.ROOT);
+        if (!scheme.equals("https") && !scheme.equals("http")) { RunLog.note("The game wanted to open something that isn't a web page, so it wasn't opened"); return; }
+        game.runOnUiThread(new Runnable() { public void run() {
+            int here = game.getWindowManager().getDefaultDisplay().getDisplayId(), other = -1;
+            for (Display d : ((DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE)).getDisplays()) if (d.getDisplayId() != here) { other = d.getDisplayId(); break; }
+            Intent open = new Intent(Intent.ACTION_VIEW, page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            browsing = android.os.SystemClock.elapsedRealtime();
+            try {
+                if (other >= 0) try { game.startActivity(open, on(other)); RunLog.note("Opened a web page for the game on the other screen"); return; } catch (RuntimeException e) { /* some browsers only open on the main screen */ }
+                game.startActivity(open);
+                RunLog.note("Opened a web page for the game");
+            } catch (RuntimeException e) {
+                RunLog.note("No browser could open the game's web page");
+                android.widget.Toast.makeText(game, "The game wants to open a web page, but no browser is installed.", android.widget.Toast.LENGTH_LONG).show();
+            }
+        } });
+    }
+
     /** The keyboard only opens on the screen that has the controls. */
     void takeControls() {
         try { startActivity(new Intent(this, getClass()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), on(here())); } catch (Exception ignored) {}

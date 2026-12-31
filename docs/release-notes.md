@@ -9,6 +9,7 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 
 ### New in 1.13
 - **The game's map and gauges, big on the phone.** They show by themselves while you drive, with nothing to set up. The map is redrawn in the phone's style. Tap to see both, only the map or only the gauges. The phone no longer asks how the game is running. That moved to a page called Trouble. You can turn the map and gauges off in Setup.
+- **Signing in to Patreon from the game opens your own browser,** on the other screen, so the game keeps running and hears that you signed in. Before, it opened a blank page.
 - **Crashes are easier to find.** The run log says when something crashed, and keeps the game's log from the run before.
 - **Fixed: a repair that was cut short,** for example by an empty battery, is now finished on the next launch.
 
