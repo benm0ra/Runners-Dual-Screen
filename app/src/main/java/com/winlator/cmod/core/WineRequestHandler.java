@@ -37,6 +37,7 @@ public class WineRequestHandler {
         executor.execute(() -> {
             try {
                 serverSocket = new ServerSocket(20000, 8, java.net.InetAddress.getByName("127.0.0.1")); // only for this device
+                com.thorgarage.launcher.RunLog.note("Ready to open the game's links");
                 while (true) {
                     try (Socket socket = serverSocket.accept()) {
                         socket.setSoTimeout(5000);

@@ -5,6 +5,7 @@ bad() { echo "::error::$*"; BAD=1; }
 # The Thor's two screens. Android quietly limits "wm size" to twice the emulator's own size, so check that it worked.
 two_screens() {
   adb shell settings put secure immersive_mode_confirmations confirmed # Android's one-time "Viewing full screen" tip covers the app
+  for k in window_animation transition_animation animator_duration; do adb shell settings put global ${k}_scale 0; done # less to paint
   adb shell wm size 1920x1080; adb shell wm density 400; adb shell settings put global overlay_display_devices 1240x1080/400; sleep 2
   adb shell dumpsys window displays | grep -q "cur=1920x1080 " || { echo "::error::The emulator's main screen isn't 1920x1080."; adb shell dumpsys window displays | grep -E "init=|cur="; exit 1; }
 }
