@@ -227,37 +227,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
                 extractEmulatorsDlls();
             else
                 extractBox64Files();
-            checkDependencies();
             pid = execGuestProgram();
         }
-    }
-
-    private String checkDependencies() {
-        String curlPath = environment.getImageFs().getRootDir().getPath() + "/usr/lib/libXau.so";
-        String lddCommand = "ldd " + curlPath;
-
-        StringBuilder output = new StringBuilder("Checking Curl dependencies...\n");
-
-        try {
-            java.lang.Process process = Runtime.getRuntime().exec(lddCommand);
-            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
-            BufferedReader errorReader = new BufferedReader(new InputStreamReader(process.getErrorStream()));
-
-            String line;
-            while ((line = reader.readLine()) != null) {
-                output.append(line).append("\n");
-            }
-            while ((line = errorReader.readLine()) != null) {
-                output.append(line).append("\n");
-            }
-
-            process.waitFor();
-        } catch (Exception e) {
-            output.append("Error running ldd: ").append(e.getMessage());
-        }
-
-        Log.d("CurlDeps", output.toString()); 
-        return output.toString();
     }
 
     @Override

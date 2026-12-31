@@ -38,10 +38,20 @@ public final class Mirror {
     private static final RectF ARROW = new RectF(.095f, .590f, .121f, .660f);
     static final int LCD = 0xffb7b1ea, INK = 0xff17123c, RED = 0xffd01040;
 
-    private RectF area;
-    private RectF[] parts;
-    private boolean own, driving, plain;
-    private long seenAt;
+    /** What one showing copies. It never changes, so a tap can't pull it away from under the thread that draws. */
+    private static final class Job {
+        final RectF area;
+        final RectF[] parts;
+        final boolean own;
+        boolean driving, plain; // only the drawing thread uses these
+        long seenAt;
+        Job(RectF chosen, String which) {
+            own = chosen == null;
+            parts = !own ? new RectF[] {chosen} : which.equals("map") ? new RectF[] {MAP} : which.equals("gauges") ? new RectF[] {GAUGES} : new RectF[] {MAP, GAUGES};
+            area = new RectF(own ? MAP : chosen); // the map is always in it, because its arrow says whether you're driving
+            for (RectF p : parts) area.union(p);
+        }
+    }
     private String shown = "";
     private Bitmap picture;
     private int fails, copies;
@@ -67,12 +77,7 @@ public final class Mirror {
         hide();
         if (at.width() < 20 || at.height() < 20) return;
         shown = now;
-        own = chosen == null;
-        parts = !own ? new RectF[] {chosen} : which.equals("map") ? new RectF[] {MAP} : which.equals("gauges") ? new RectF[] {GAUGES} : new RectF[] {MAP, GAUGES};
-        area = new RectF(own ? MAP : chosen); // the map is always in it, because its arrow says whether you're driving
-        for (RectF p : parts) area.union(p);
-        driving = plain = false;
-        seenAt = 0;
+        final Job job = new Job(chosen, which);
         if (thread == null) { thread = new HandlerThread("Mirror", android.os.Process.THREAD_PRIORITY_BACKGROUND); thread.start(); work = new Handler(thread.getLooper()); }
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(at.width(), at.height(), Gravity.TOP | Gravity.LEFT);
         p.leftMargin = at.left;
@@ -84,7 +89,7 @@ public final class Mirror {
         fails = copies = 0;
         spent = 0;
         final int mine = ++round;
-        work.post(() -> next(mine));
+        work.post(() -> next(mine, job));
     }
 
     void hide() {
@@ -98,27 +103,28 @@ public final class Mirror {
 
     void close() { hide(); if (thread != null) thread.quitSafely(); thread = null; }
 
-    private void next(final int mine) {
+    private void next(final int mine, final Job job) {
         if (mine != round) return;
         final SurfaceView from = source.get(), to = view;
         final Surface s = from == null ? null : from.getHolder().getSurface();
-        if (s == null || !s.isValid() || to == null || !to.getHolder().getSurface().isValid()) { work.postDelayed(() -> next(mine), 300); return; }
+        if (s == null || !s.isValid() || to == null || !to.getHolder().getSurface().isValid()) { work.postDelayed(() -> next(mine, job), 300); return; }
         final long began = android.os.SystemClock.elapsedRealtime();
         try {
-            Rect size = from.getHolder().getSurfaceFrame(), part = part(area, size.width(), size.height());
+            Rect size = from.getHolder().getSurfaceFrame(), part = part(job.own ? game(job.area, size.width(), size.height()) : job.area, size.width(), size.height());
             float k = Math.min(1f, STRIP / (float) Math.max(part.width(), part.height()));
             int w = Math.max(2, Math.round(part.width() * k)), h = Math.max(2, Math.round(part.height() * k));
             if (picture == null || picture.getWidth() != w || picture.getHeight() != h) picture = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            picture.setHasAlpha(false);
             PixelCopy.request(s, part, picture, result -> {
                 if (mine != round) return;
                 long took = android.os.SystemClock.elapsedRealtime() - began;
-                if (result == PixelCopy.SUCCESS) { fails = 0; spent += took; if (++copies == 1) RunLog.note("Picture on the phone works: " + part.width() + "x" + part.height() + ", first copy " + took + " ms"); if (own) look(); draw(to); }
+                if (result == PixelCopy.SUCCESS) { fails = 0; spent += took; if (++copies == 1) RunLog.note("Picture on the phone works: " + part.width() + "x" + part.height() + ", first copy " + took + " ms"); if (job.own) look(job); draw(to, job); }
                 else if (++fails == 30) failed(mine, result);
-                work.postDelayed(() -> next(mine), Math.max(10, (fails > 0 || own && !driving ? 300 : EVERY) - took));
+                work.postDelayed(() -> next(mine, job), Math.max(10, (fails > 0 || job.own && !job.driving ? 300 : EVERY) - took));
             }, work);
         } catch (IllegalArgumentException | IllegalStateException e) { // the surface went away in between
             if (++fails == 30) failed(mine, -1);
-            work.postDelayed(() -> next(mine), 300);
+            work.postDelayed(() -> next(mine, job), 300);
         }
     }
 
@@ -127,25 +133,31 @@ public final class Mirror {
         ui.post(() -> { if (mine == round) { hide(); ((Screen) on).send("mirrorError", "The game's picture can't be copied here. It may work with a different graphics driver."); } });
     }
 
+    /** The game is a wide picture. On the squarer bottom screen it has black bars above and below, so its parts are nearer to the middle. */
+    static RectF game(RectF p, int w, int h) {
+        float gw = Math.min(w, h * 16 / 9f) / w, gh = Math.min(h, w * 9 / 16f) / h, x = (1 - gw) / 2, y = (1 - gh) / 2;
+        return new RectF(x + p.left * gw, y + p.top * gh, x + p.right * gw, y + p.bottom * gh);
+    }
+
     /** A part of the game as a place in the copied picture. */
-    private Rect in(RectF p) {
+    private Rect in(RectF area, RectF p) {
         float w = picture.getWidth() / area.width(), h = picture.getHeight() / area.height();
         return part(new RectF((p.left - area.left) * w / picture.getWidth(), (p.top - area.top) * h / picture.getHeight(), (p.right - area.left) * w / picture.getWidth(), (p.bottom - area.top) * h / picture.getHeight()), picture.getWidth(), picture.getHeight());
     }
 
     /** Is the map there, and is it dark enough behind it to tell the roads from the scenery? */
-    private void look() {
-        Rect r = in(ARROW);
+    private void look(Job job) {
+        Rect r = in(job.area, ARROW);
         int[] px = new int[r.width() * r.height()];
         picture.getPixels(px, 0, r.width(), r.left, r.top, r.width(), r.height());
         long now = android.os.SystemClock.elapsedRealtime();
-        if (isArrow(px)) seenAt = now;
-        driving = seenAt > 0 && now - seenAt < 1500; // a shake of the picture doesn't count as stopping
-        if (!driving) return;
-        r = in(MAP);
+        if (isArrow(px)) job.seenAt = now;
+        job.driving = job.seenAt > 0 && now - job.seenAt < 1500; // a shake of the picture doesn't count as stopping
+        if (!job.driving) return;
+        r = in(job.area, MAP);
         int ink = 0, all = 0;
         for (int y = r.top; y < r.bottom; y += 5) for (int x = r.left; x < r.right; x += 5) { all++; if ((picture.getPixel(x, y) & 255) > 115) ink++; }
-        plain = tooBright(ink / (float) Math.max(1, all), plain);
+        job.plain = tooBright(ink / (float) Math.max(1, all), job.plain);
     }
 
     /** Between 4 and 25 in 100 are the arrow's orange. An orange picture without a map has far more. */
@@ -169,14 +181,14 @@ public final class Mirror {
         pen.setTextAlign(Paint.Align.CENTER);
     }
 
-    private void draw(SurfaceView to) {
+    private void draw(SurfaceView to, Job job) {
         picture.setPixel(0, 0, picture.getPixel(0, 0)); // tells Android that the pixels changed
         Canvas c = null;
         try {
             c = to.getHolder().getSurface().lockHardwareCanvas();
-            int W = c.getWidth(), H = c.getHeight(), n = parts.length;
+            int W = c.getWidth(), H = c.getHeight(), n = job.parts.length;
             c.drawColor(LCD);
-            if (own && !driving) {
+            if (job.own && !job.driving) {
                 pen.setColor(INK); pen.setStyle(Paint.Style.FILL); pen.setTextSize(H * .07f);
                 c.drawText("Map and gauges", W / 2f, H * .47f, pen);
                 c.drawText("show while you drive", W / 2f, H * .57f, pen);
@@ -185,16 +197,16 @@ public final class Mirror {
             boolean across = W >= H;
             for (int i = 0; i < n; i++) {
                 float cw = across ? W / (float) n : W, ch = across ? H : H / (float) n, cx = across ? cw * (i + .5f) : W / 2f, cy = across ? H / 2f : ch * (i + .5f);
-                Rect src = in(parts[i]);
+                Rect src = in(job.area, job.parts[i]);
                 float k = Math.min(cw / src.width(), ch / src.height()) * .97f, w = src.width() * k / 2, h = src.height() * k / 2;
                 RectF dst = new RectF(cx - w, cy - h, cx + w, cy + h);
-                if (parts[i] == MAP) map(c, src, dst); else c.drawBitmap(picture, src, dst, smooth);
+                if (job.parts[i] == MAP) map(c, src, dst, job.plain); else c.drawBitmap(picture, src, dst, smooth);
             }
         } catch (IllegalArgumentException | IllegalStateException ignored) { // the phone page closed
         } finally { if (c != null) try { to.getHolder().getSurface().unlockCanvasAndPost(c); } catch (RuntimeException ignored) {} }
     }
 
-    private void map(Canvas c, Rect src, RectF d) {
+    private void map(Canvas c, Rect src, RectF d, boolean plain) {
         float cx = d.centerX(), cy = d.centerY(), r = Math.min(d.width(), d.height()) / 2 * .98f, s = d.width();
         Path p = new Path();
         p.addCircle(cx, cy, r, Path.Direction.CW);

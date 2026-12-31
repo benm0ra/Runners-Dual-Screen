@@ -155,7 +155,7 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
     /** Saved at once, because quitting the game ends this process. find means the person asked to look for settings. */
     private void store(boolean find) {
         if (run.isEmpty()) return;
-        try { game.getSharedPreferences("garage", Activity.MODE_PRIVATE).edit().putString("outcome", watch.json(run, time()).put("find", find).put("crashed", dead).toString()).commit(); }
+        try { game.getSharedPreferences("garage", Activity.MODE_PRIVATE).edit().putString("outcome", watch.json(run, time()).put("find", find).put("crashed", dead).put("clean", clean && !dead && crashLine == 0).toString()).commit(); }
         catch (JSONException ignored) {}
     }
 
@@ -187,7 +187,6 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
     public static void frames(long count) {
         RunLog log = current;
         if (log == null) return;
-        if (count > 0) log.lastFrame = android.os.SystemClock.elapsedRealtime();
         log.watch.frames(log.time(), count);
         log.speed(count);
         // The engine may not recognise the game's window, but counted pictures are proof. Nothing may cover them then.
@@ -229,7 +228,8 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
         log.keepGameLog();
         String was = log.watch.state();
         log.watch.closing(log.time());
-        if (!was.equals(log.watch.state())) log.store(false);
+        log.clean = true;
+        if (!was.equals(log.watch.state()) || was.equals(LaunchWatch.WORKS)) log.store(false);
     }
 
     /** The engine couldn't get as far as starting Windows. */
@@ -302,7 +302,8 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
         String was = log.watch.state();
         log.watch.ended(log.time(), code);
         log.over = true;
-        if (!was.equals(log.watch.state())) log.decided();
+        log.clean = true;
+        if (!was.equals(log.watch.state())) log.decided(); else if (was.equals(LaunchWatch.WORKS)) log.store(false);
     }
 
     public static void note(String what) {
@@ -318,26 +319,26 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
         if (line == null || line.startsWith("_r_debug")) return;
         if (line.length() > 600) line = line.substring(0, 600);
         write(line);
-        if (!crashed && (line.startsWith("wine: Unhandled ") || line.startsWith("wine: Unimplemented function "))) { crashed = true; note("Something crashed. The line above says what"); afterCrash(4); }
+        crashes(line);
         if (!watch.settled()) watch.line(time(), line); // once the game runs, nobody needs its lines weighed
     }
 
     /**
-     * A crashed game leaves its last picture and Unity's crash window on the screen. Once no new picture has come for a while,
-     * this closes it and goes back to the launcher. Pictures are only counted while the FPS counter is on.
+     * The game itself crashed when its crash handler starts right after a crash line. That was so in every crash recorded on a
+     * real Thor, and a helper program that crashes doesn't do it. The game then hangs behind Unity's crash window, so this
+     * writes everything down, closes it and goes back to the launcher.
      */
-    private void afterCrash(final int left) {
-        UI.postDelayed(new Runnable() { public void run() {
-            if (current != RunLog.this || over || pausedAt > 0 || !watch.state().equals(LaunchWatch.WORKS) || !watch.counted()) return;
-            if (android.os.SystemClock.elapsedRealtime() - lastFrame < 5000) { if (left > 0) afterCrash(left - 1); return; } // something else crashed, and the game goes on
-            dead = true;
-            store(false);
-            note("The game is gone, so it was closed");
-            quit();
-        } }, 7000);
+    private void crashes(String line) {
+        if (line.startsWith("wine: Unhandled ") || line.startsWith("wine: Unimplemented function ")) { crashLine = System.currentTimeMillis(); note("Something crashed. The line above says what"); return; }
+        if (dead || crashLine == 0 || !line.contains("UnityCrashHandler") || System.currentTimeMillis() - crashLine > 60_000) return;
+        dead = true;
+        note("It was the game");
+        if (!watch.state().equals(LaunchWatch.WORKS)) return; // during a launch, the watch decides
+        store(false);
+        UI.postDelayed(new Runnable() { public void run() { if (current == RunLog.this && !over) { note("Closing the crashed game"); quit(); } } }, 8000);
     }
-    private boolean dead;
-    private volatile long lastFrame;
+    private long crashLine;
+    private volatile boolean dead, clean;
 
     private synchronized void write(String line) {
         if (out == null) return;
@@ -350,7 +351,7 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
             if (!saving) { saving = true; UI.postDelayed(new Runnable() { public void run() { flush(); } }, 500); }
         } catch (IOException e) { out = null; }
     }
-    private boolean saving, crashed;
+    private boolean saving;
 
     private synchronized void flush() {
         saving = false;

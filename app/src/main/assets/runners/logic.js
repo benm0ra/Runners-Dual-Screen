@@ -6,9 +6,12 @@ const PROFILES=[
  {name:"Steady 30",about:"540p sharpened, held at 30. Looks good, stays cool",set:{resolution:"960x540",sharpen:true,fps:30,preset:"INTERMEDIATE",bigCores:true,fastMemory:false,frameGen:false,lowLatency:false,threads:false}},
  {name:"High FPS",about:"480p sharpened, as fast as it goes",set:{resolution:"854x480",sharpen:true,fps:0,preset:"INTERMEDIATE",bigCores:true,fastMemory:false,frameGen:false,lowLatency:true,threads:false}}
 ];
-/* The five profiles up to 1.11, and which mode takes over: [resolution, fps, sharpen, frameGen, mode]. */
-const OLD=[["960x540",30,true,false,0],["1280x720",30,false,false,0],["1280x720",30,false,true,0],["1280x720",0,false,false,1],["960x540",0,true,false,1]];
-function fromOld(s){const o=OLD.find(o=>s.resolution===o[0]&&s.fps===o[1]&&s.sharpen===o[2]&&s.frameGen===o[3]);return o?Object.assign({},s,PROFILES[o[4]].set):s;}
+/* The five profiles up to 1.11: [resolution, fps, sharpen, frameGen, bigCores, lowLatency, the mode that takes over]. Anything else is your own, and Safe may be the only one that runs. */
+const OLD=[["960x540",30,true,false,false,false,0],["1280x720",30,false,false,true,false,0],["1280x720",30,false,true,true,true,0],["1280x720",0,false,false,true,true,1],["960x540",0,true,false,true,true,1]];
+function fromOld(s){
+ const o=s.preset!=="COMPATIBILITY"&&OLD.find(o=>["resolution","fps","sharpen","frameGen","bigCores","lowLatency"].every((k,i)=>s[k]===o[i]));
+ return o?Object.assign({},s,PROFILES[o[6]].set):s;
+}
 const same=(s,set)=>Object.keys(set).every(k=>s[k]===set[k]);
 const isTurnip=s=>/turnip/i.test(s.driver);
 function profileName(s,saved){

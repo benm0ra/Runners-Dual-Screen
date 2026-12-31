@@ -336,7 +336,7 @@ const PHONE = {
     if (finding()) return findPage();
     if (D.run.auto) return testPage();
     return `<h1>What's wrong?</h1>${D.find && D.find.got && !D.find.told ? `<p class="hot">These settings work, so they're saved.</p>` : ""}${runButtons()}
-      ${isDash ? `<button class="btn" data-act="mirrorPick">${D.part ? "Show the map and gauges" : "Pick what this screen shows"}</button>` : ""}${away}`;
+      ${canMirror() ? `<button class="btn" data-act="mirrorPick">${D.part ? "Show the map and gauges" : "Pick what this screen shows"}</button>` : ""}${away}`;
   },
   log() {
     return `<h1>Runs</h1>` + (D.log.length ? D.log.map(l => `<div class="entry"><b>${TITLE[l.k]}, ${mm(l.mins)}</b><span>${esc(day(l.at))}. ${esc(l.tune)}. ${MARK[l.res] || "Not rated"}${l.used > 0 ? ", used " + l.used + "% battery" : ""}, ${Math.round(l.hot)}°C peak</span></div>`).join("") : `<p>Your runs show up here with their time, heat and battery use.</p>${isDash && Native.hasMain() && !running() ? `<button class="btn call" data-act="phoneGo">${goLabel()}</button>` : ""}`);
@@ -660,7 +660,7 @@ function askRun() {
   if (startFailed()) return;
   if (D.run && D.run.auto) return autoReturn();
   const o = outcome(), crashed = !!(D.run && o.crashed && String(o.run) === String(D.run.at));
-  if (D.run && (crashed || D.log[0] && D.log[0].at === D.run.at && D.log[0].mins >= 10)) { // no need to ask
+  if (D.run && !D.run.asked && (crashed || o.clean && String(o.run) === String(D.run.at) && D.log[0] && D.log[0].at === D.run.at && D.log[0].mins >= 10)) { // no need to ask
     const k = D.run.kind;
     D.run.asked = true; D.run.res = crashed ? "crash" : "good";
     if (D.log[0] && D.log[0].at === D.run.at) D.log[0].res = D.run.res;

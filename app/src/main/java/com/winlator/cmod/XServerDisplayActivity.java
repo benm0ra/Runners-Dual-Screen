@@ -884,7 +884,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             com.thorgarage.launcher.RunLog.paused(true);
             if (environment != null) {
                 if (xServerView != null) xServerView.onPause();
-                environment.onPause();
+                if (!com.thorgarage.launcher.Screen.leftForBrowser()) environment.onPause();
             }
 
             if (!com.thorgarage.launcher.Screen.leftForBrowser()) ProcessHelper.pauseAllWineProcesses();
@@ -1774,6 +1774,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     if (pauseIcon != null) pauseIcon.setImageResource(R.drawable.icon_play);
                 }
                 isPaused = !isPaused;
+                com.thorgarage.launcher.RunLog.paused(isPaused);
                 drawerLayout.closeDrawers();
             });
         }
