@@ -15,5 +15,7 @@ a=drive(world(22,18),60);ok(a.done&&a.runs.length<=9&&L.autoResult(a).fps===30,'
 a=drive(()=>null,30);ok(a.done&&!a.best&&JSON.stringify(L.autoResult(a))===JSON.stringify(L.DEFAULTS),'if the first test crashes, nothing changes');
 a=drive(world(70,60),30,{frameGen:true,hud:false});ok(L.autoResult(a).hud===false&&!L.autoResult(a).frameGen,'the FPS counter goes back to how it was');
 a=drive(world(200,45),40);ok(L.autoResult(a).fps===40&&L.holds(a.best,40),'reaches 40 '+JSON.stringify(a.best));
+for(const w of [world(22,18),world(30,200),world(200,20),s=>({fps:20,low:15,gpu:-1})])a=drive(w,60),ok(L.autoResult(a).preset!=='EXTREME'&&!a.tried.includes('extreme'),'never picks Extreme, whose crashes take longer than a test');
+ok(L.advise('crash',Object.assign({},L.DEFAULTS,{preset:'EXTREME',threads:true}),{}).set.preset==='PERFORMANCE','after a crash, Extreme goes first');
 const flat=L.autoNew('alpha',L.DEFAULTS,60);L.autoTake(flat,{fps:40,low:35,gpu:50});const before=JSON.stringify(flat.best);L.autoTake(flat,{fps:40.5,low:35,gpu:50});ok(JSON.stringify(flat.best)===before&&!flat.runs[1].kept,'a change too small to feel is undone');
 console.log(n+' Auto Tune checks passed');

@@ -117,6 +117,10 @@ jobs:
           assert not [x for x in n if x.endswith((".jks",".p12",".keystore"))]
           print("everything is in the one APK")
           PY
+          # the missing Windows function, tried on the very file that ships
+          tar --zstd -xf app/src/main/assets/proton-11.0-7-arm64ec.tar.zst -C "$RUNNER_TEMP" lib/wine/aarch64-windows/uiautomationcore.dll
+          javac -d "$RUNNER_TEMP/w" app/src/main/java/com/thorgarage/launcher/WineFix.java runners-test/WineFixTest.java
+          java -cp "$RUNNER_TEMP/w" com.thorgarage.launcher.WineFixTest "$RUNNER_TEMP/lib/wine/aarch64-windows/uiautomationcore.dll"
       - uses: actions/upload-artifact@v4
         with: { name: '${{ steps.key.outputs.name }}', path: dist/Runners-Dual-Screen.apk, compression-level: 0, if-no-files-found: error }
 

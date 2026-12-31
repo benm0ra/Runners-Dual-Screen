@@ -23,11 +23,12 @@ const SLOW=[
  ["540",s=>lines(s)===720,{resolution:"960x540",sharpen:true},"Drop to 540p and sharpen the picture"],
  ["mem",s=>!s.fastMemory&&isTurnip(s),{fastMemory:true},"Turn on fast graphics memory"],
  ["threads",s=>!s.threads,{threads:true},"Spread drawing over more cores (threaded rendering)"],
- ["extreme",s=>s.preset==="PERFORMANCE",{preset:"EXTREME"},"Use the Extreme CPU mode"],
  ["480",s=>lines(s)===540,{resolution:"854x480",sharpen:true},"Drop to 480p"],
+ ["extreme",s=>s.preset==="PERFORMANCE",{preset:"EXTREME"},"Use the Extreme CPU mode. It can crash after a while"],
  ["gen",s=>!s.frameGen,{frameGen:true,fps:30,lowLatency:true},"Cap at 30 and generate the frames in between"]
 ];
 const CRASH=[
+ ["x0",s=>s.preset==="EXTREME",{preset:"PERFORMANCE"},"Turn off the Extreme CPU mode"], // the first crash on a real Thor, 11 minutes in
  ["x1",s=>s.forceVulkan,{forceVulkan:false},"Turn off direct graphics (Vulkan)"],
  ["x2",s=>s.threads,{threads:false},"Stop spreading drawing over more cores (threaded rendering)"],
  ["x3",s=>s.frameGen,{frameGen:false},"Turn off frame generation"],
@@ -101,10 +102,11 @@ function textToTune(text){
 }
 /* ---- Auto Tune: one change per test, judged by a measured minute of driving ---- */
 const RUNGS=["854x480","960x540","1280x720","1920x1080"];
+/* Extreme isn't here: its crashes take minutes to show, so a one-minute test would wrongly pick it. */
 const AUTO_ORDER={
- cpu:["cpu","cores","extreme","threads","720","540","mem","480"],     // the processor holds it back: the picture can stay
- gpu:["720","540","mem","cpu","cores","480","threads","extreme"],     // the graphics chip is flat out: draw fewer pixels
- any:["cpu","720","cores","540","mem","threads","extreme","480"]
+ cpu:["cpu","cores","threads","720","540","mem","480"],     // the processor holds it back: the picture can stay
+ gpu:["720","540","mem","cpu","cores","480","threads"],     // the graphics chip is flat out: draw fewer pixels
+ any:["cpu","720","cores","540","mem","threads","480"]
 };
 function autoNew(kind,tune,target,bad){return{kind,target,orig:Object.assign({},tune),best:null,bad:(bad||[]).slice(),tried:[],runs:[],done:false,trying:{id:"base",set:{},text:"Your tune as it is"}};}
 /* Tests run without a cap or made-up frames, so the numbers show what the Thor can really do. */

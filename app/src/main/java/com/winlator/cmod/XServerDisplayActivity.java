@@ -503,6 +503,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         ProcessHelper.removeAllDebugCallbacks();
         ProcessHelper.addDebugCallback(com.thorgarage.launcher.RunLog.start(this, this::exit)); // always on, so a failed launch can be explained
+        File winePrefix = new File(container.getRootDir(), ".wine");
+        com.thorgarage.launcher.RunLog.with(winePrefix, shortcut == null ? "engine's own" : shortcut.getExtra("screenSize") + ", CPU mode " + shortcut.getExtra("fexcorePreset") + ", "
+                + shortcut.getExtra("dxwrapperConfig").replaceAll(",(maxFrame|async|vkd3d|ddraw|csmt|gpuName).*", "") + ", cores " + shortcut.getExtra("cpuList") + ", " + shortcut.getExtra("envVars"));
+        String wineFix = com.thorgarage.launcher.WineFix.apply(new File(wineInfo.path), winePrefix);
+        if (!wineFix.isEmpty()) com.thorgarage.launcher.RunLog.note(wineFix);
         if (enableLogs || enableWinlatorLogs) LogView.setFilename(getExecutable());
         if (enableLogs) {
             ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));

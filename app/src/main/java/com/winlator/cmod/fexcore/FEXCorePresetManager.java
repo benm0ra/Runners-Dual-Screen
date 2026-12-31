@@ -55,10 +55,11 @@ public class FEXCorePresetManager {
             envVars.put("FEX_MULTIBLOCK", "1");
         }
         else if (id.equals(FEXCorePreset.PERFORMANCE)) {
-            envVars.put("FEX_TSOENABLED", "0");
+            // Memory order stays on. Without it, Unity's drawing thread can read data before another thread has finished writing it.
+            envVars.put("FEX_TSOENABLED", "1");
             envVars.put("FEX_VECTORTSOENABLED", "0");
             envVars.put("FEX_MEMCPYSETTSOENABLED", "0");
-            envVars.put("FEX_HALFBARRIERTSOENABLED", "0");
+            envVars.put("FEX_HALFBARRIERTSOENABLED", "1");
             envVars.put("FEX_X87REDUCEDPRECISION", "1");
             envVars.put("FEX_MULTIBLOCK", "1");
             envVars.put("FEX_DYNAMICL1CACHE", "1");
@@ -66,7 +67,8 @@ public class FEXCorePresetManager {
         }
         else if (id.equals(FEXCorePreset.EXTREME)) {
             envVars.putAll(getEnvVars(context, FEXCorePreset.PERFORMANCE));
-            envVars.put("FEX_SMCCHECKS", "none");
+            envVars.put("FEX_TSOENABLED", "0");
+            envVars.put("FEX_HALFBARRIERTSOENABLED", "0");
         }
         else if (id.startsWith(FEXCorePreset.CUSTOM)) {
             for (String[] preset : customPresetsIterator(context)) {

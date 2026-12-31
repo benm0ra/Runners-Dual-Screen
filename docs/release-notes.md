@@ -1,4 +1,4 @@
-**This is an alpha.** It passes its automated tests, including setup and a launch on a two-screen Android emulator, and on a real AYN Thor Max the Private Alpha starts and gets into a car. It has crashed once, with the Extreme CPU mode, and its speed hasn't been measured yet.
+**This is an alpha.** It passes its automated tests, including setup and a launch on a two-screen Android emulator, and on a real AYN Thor Max the Private Alpha starts and gets into a car. It has crashed once while driving, with the Extreme CPU mode, and its speed hasn't been measured yet.
 
 Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, with a flip phone on the second screen. **It doesn't include the game.** Bring your own copy of the Prologue or Private Alpha.
 
@@ -6,6 +6,11 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 1. Download `Runners-Dual-Screen.apk` below (about 557 MB).
 2. If Winlator Ludashi is installed, uninstall it first, because both use the same app ID. That deletes its games and settings, so back up what you need.
 3. Install the APK, open it and follow the three steps. The first launch takes a few minutes to set up.
+
+### New in 1.12
+- **A likely fix for the crash while driving.** The game crashed inside Unity after 11 minutes on a real Thor. The Extreme CPU mode turned off a protection that keeps the processor cores in step, and so did Fast, which Performance, Max FPS, Battery and Smooth use. Fast now keeps it on. Extreme still turns it off, and Auto Tune no longer picks it.
+- **Fixed: the game crashed on a missing Windows function,** which it seems to call when it closes. The app adds that function to its own Wine. Your game files aren't changed.
+- **The run log shows the real speed.** With the FPS counter on, it writes the average and lowest FPS every minute, and keeps the game's own log next to it.
 
 ### New in 1.11
 - **Cluster and map on the phone, if you want them.** Turn it on in Setup, Screens. While you drive, open Live on the phone, drag a box around the game's cluster or map, and that part shows large on the second screen. It's off by default and only works while Live is open, because copying takes a little speed. Not yet tried on a real Thor.

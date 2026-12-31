@@ -187,8 +187,25 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
         RunLog log = current;
         if (log == null) return;
         log.watch.frames(log.time(), count);
+        log.speed(count);
         // The engine may not recognise the game's window, but counted pictures are proof. Nothing may cover them then.
         if (!log.drawn && log.watch.counted()) { drawn(); if (picture != null) picture.run(); }
+    }
+
+    private long minuteAt, secondAt;
+    private int minute, second, lowest, seconds;
+    /** One line a minute with the real speed, so a report shows it. Seconds without any picture are loading screens and don't count. */
+    private void speed(long count) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (minuteAt == 0) { minuteAt = secondAt = now; lowest = Integer.MAX_VALUE; }
+        second += count;
+        if (now - secondAt >= 1000) {
+            if (second > 0 && now - secondAt < 1500) { minute += second; seconds++; lowest = Math.min(lowest, second); }
+            secondAt = now; second = 0;
+        }
+        if (now - minuteAt < 60_000) return;
+        if (seconds > 10) note("Speed: " + Math.round(minute / (float) seconds) + " FPS on average, " + lowest + " at worst");
+        minuteAt = now; minute = seconds = 0; lowest = Integer.MAX_VALUE;
     }
 
     /** The person stops the search from either screen. */
@@ -205,6 +222,7 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
         RunLog log = current;
         if (log == null || log.over) return;
         log.flush();
+        log.keepGameLog();
         String was = log.watch.state();
         log.watch.closing(log.time());
         if (!was.equals(log.watch.state())) log.store(false);
@@ -226,6 +244,29 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
     /** Closes the running game the same way as its own Exit button. */
     static void quit() { if (quit != null) UI.post(quit); }
 
+    /** Next to the run log, so a computer can read it too. The game keeps its own where only this app can look. */
+    private void keepGameLog() {
+        if (prefix == null || kept) return;
+        kept = true;
+        final File dir = prefix;
+        Thread t = new Thread(new Runnable() { public void run() {
+            for (String[] f : new String[][] {{"Player.log", "game.txt"}, {"error.log", "game-crash.txt"}}) try {
+                File from = newest(dir, f[0]);
+                if (from != null && from.lastModified() >= began && from.length() < 20_000_000) java.nio.file.Files.copy(from.toPath(), new File(dir(), f[1]).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException | RuntimeException ignored) {} // the report still finds them
+        } }, "GameLog");
+        t.start();
+    }
+    private boolean kept;
+    private File prefix;
+    /** Where this run's Windows lives, and what it was started with. */
+    public static void with(File prefix, String tune) {
+        RunLog log = current;
+        if (log == null) return;
+        log.prefix = prefix;
+        note("Tune: " + tune);
+    }
+
     private long seconds() { return (System.currentTimeMillis() - began) / 1000; }
 
     /** The game's first picture reached the screen. */
@@ -242,6 +283,7 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
         RunLog log = current;
         if (log == null) return;
         note("Windows closed with code " + code);
+        log.keepGameLog();
         String was = log.watch.state();
         log.watch.ended(log.time(), code);
         log.over = true;

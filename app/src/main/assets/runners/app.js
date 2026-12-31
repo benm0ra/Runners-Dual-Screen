@@ -123,7 +123,7 @@ const PAGES = {
   speed() {
     const s = tune(), on = [s.fastMemory, s.threads, s.forceVulkan, s.extraArgs, s.steady, !s.sound, s.otherDecoder, s.skipVideos].filter(Boolean).length;
     return autoPanel() + seg("fps", "Frame cap", "A steady 30 often feels better than a jumpy 45.", [[30, "30"], [40, "40"], [60, "60"], [0, "Off"]]) +
-      seg("preset", "CPU mode", "How boldly Windows code is translated. Go safer if the game crashes.", [["COMPATIBILITY", "Safe"], ["INTERMEDIATE", "Middle"], ["PERFORMANCE", "Fast"], ["EXTREME", "Extreme"]]) +
+      seg("preset", "CPU mode", "How boldly Windows code is translated. Extreme is quicker, but can crash after a while.", [["COMPATIBILITY", "Safe"], ["INTERMEDIATE", "Middle"], ["PERFORMANCE", "Fast"], ["EXTREME", "Extreme"]]) +
       sw("frameGen", "Frame generation", "Adds an in-between frame for each real one. Looks smoother, but steering reacts a little later.", s.frameGen) +
       sw("bigCores", "Fast cores only", "Keeps the game off the slow battery-saving cores.", s.bigCores) +
       sw("lowLatency", "Quicker controls", "Queues fewer frames, so steering reacts sooner.", s.lowLatency) +

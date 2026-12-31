@@ -166,8 +166,8 @@ android {
         // We’re preserving Winlator’s request to keep targetSdkVersion at 28
         targetSdkVersion 28
 
-        versionCode 112
-        versionName "1.11-alpha"
+        versionCode 113
+        versionName "1.12-alpha"
 
         // External native build from Winlator
         externalNativeBuild {
