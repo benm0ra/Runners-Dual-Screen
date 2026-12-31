@@ -59,7 +59,7 @@ adb shell cat /sdcard/RunnersDualScreen/logs/last-run.txt | head -20 | cut -c1-2
 grep -q "ProcessHelper: Process started" $O/log.txt && say "the engine got as far as starting Windows" || { echo "::error::The engine never started Windows."; BAD=1; }
 adb shell dumpsys activity processes | grep -i "anr" | head -5
 # A frozen app says where it was stuck, and how busy the machine was, so a slow machine can be told from a real freeze.
-if grep -i -A8 "ANR in $P" $O/log.txt | cut -c1-200; then BAD=1; adb shell 'F=$(ls -t /data/anr/* | head -1); sed -n "/\"main\" /,/^$/p" "$F" | head -45' | cut -c1-200; fi
+if grep -qi "ANR in $P" $O/log.txt; then BAD=1; grep -i -A8 "ANR in $P" $O/log.txt | cut -c1-200; adb shell 'F=$(ls -t /data/anr/* | head -1); sed -n "/\"main\" /,/^$/p" "$F" | head -45' | cut -c1-200; fi
 adb shell "ls $DATA/no_backup/saves/alpha" | grep -q "save.zip" && say "progress was backed up when the game closed" || { echo "::error::No save backup."; adb shell "grep saveNote $X"; BAD=1; }
 sleep 10; expect "back in the launcher after the game" "MainActivity DashActivity"
 
