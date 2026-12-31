@@ -19,13 +19,12 @@ body.lcdon:after{opacity:.35}body.lcdon:before{opacity:.25;animation:none}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-37px,21px)}40%{transform:translate(29px,-33px)}60%{transform:translate(-18px,-41px)}80%{transform:translate(43px,17px)}}
 /* the garage fills the whole frame */
-.room{position:absolute;top:0;right:0;bottom:0;left:0;overflow:hidden;background:radial-gradient(58% 62% at 23% 46%,#33483b,var(--green) 38%,var(--black) 78%)}
-.tube{position:absolute;left:31%;top:24%;width:17%;height:4px;background:#effff0;box-shadow:0 0 14px 3px rgba(200,255,214,.75),0 0 90px 26px rgba(150,225,170,.26);transform:rotate(-2deg)}
-.floor{position:absolute;left:0;right:0;bottom:0;height:27%;background:linear-gradient(#0a0f0c,#030403);border-top:1px solid #2b3a31}
-.car{position:absolute;left:-3%;bottom:15%;width:53%;height:56%;overflow:visible}
-.shell{fill:url(#metal);stroke:#93a399;stroke-width:1}.tyre{fill:#020303}.lamp{fill:var(--hot);stroke:#ff9a90;stroke-width:2}.bulb{fill:#fff0ec}
-.car.dark{opacity:.62}.dark .lamp{fill:#3b1110;stroke:#6b3a37}.dark .bulb{fill:#5d2a27}
-.plate{font:800 21px Cut,sans-serif;text-anchor:middle;fill:#123a27}
+.room{position:absolute;top:0;right:0;bottom:0;left:0;overflow:hidden;background:var(--black)}
+.room img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;object-position:0 70%}
+.room:after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;background:linear-gradient(rgba(3,5,4,.6),rgba(3,5,4,0) 42%)}
+/* headlights catch like old lamps do */
+.lit.start{animation:start .7s steps(1)}
+@keyframes start{0%{opacity:0}30%{opacity:.8}38%{opacity:.1}56%{opacity:1}64%{opacity:.35}74%{opacity:1}}
 .tape{position:relative;display:flex;flex-direction:column;min-height:0;padding:12px 16px 16px}
 .osd{display:flex;justify-content:space-between;font:22px/1 Tape,monospace;text-transform:uppercase;text-shadow:var(--smear)}
 .bays{flex:1;margin-top:8px}
@@ -94,7 +93,7 @@ body.lcdon:after{opacity:.35}body.lcdon:before{opacity:.25;animation:none}
 .say{font-weight:800;font-stretch:84%;font-size:23px;line-height:1.1;text-shadow:var(--smear)}
 .file{display:block;width:100%;min-height:48px;padding:12px 4px;border-top:1px solid var(--line);overflow-wrap:anywhere;font-weight:700}.file.dir{color:var(--dim);font-weight:500}
 .bar{height:18px;border:2px solid var(--white);padding:2px}.bar i{display:block;height:100%;background:var(--red);width:0}
-.runs{display:grid;grid-template-columns:1fr 1fr;gap:6px}.runs .btn{min-height:52px}
+.runs{display:grid;grid-template-columns:1fr 1fr;gap:6px}.runs .btn{min-height:52px}.runs .btn:last-child:nth-child(odd){grid-column:1/-1}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%) skewX(-9deg);background:var(--white);color:#000;font-weight:800;font-stretch:76%;text-transform:uppercase;padding:9px 18px;opacity:0;pointer-events:none;z-index:9;max-width:90%;box-shadow:-4px 0 var(--red)}
 #toast.show{opacity:1}
 /* the other screen: a flip phone */
@@ -116,8 +115,7 @@ body.lcdon:after{opacity:.35}body.lcdon:before{opacity:.25;animation:none}
 .phone button[aria-pressed=true],.phone button:active,.pad .phone :focus,.pad .phone .cur{background:var(--ink);color:#fff;outline:none}
 @media(max-width:679px){
  #app:not(.dash){display:block;overflow-y:auto;padding-bottom:78px}
- .room{position:absolute;height:262px;bottom:auto;background:radial-gradient(70% 80% at 62% 50%,#33483b,var(--green) 42%,var(--black) 90%)}
- .car{left:26%;width:80%;height:66%;bottom:5%}.tube{left:58%;width:36%;top:31%}
+ .room{height:262px;bottom:auto}.room img{left:18%;top:-70px;width:150%;height:auto;-webkit-mask-image:linear-gradient(90deg,transparent,#000 22%)}
  .tape{height:262px}.bay.sel b{font-size:50px}
  .side{display:block;background:var(--black)}.side .body{overflow:visible;-webkit-mask-image:none;padding-left:16px}.tabs{padding-left:14px}
  .go.big{position:fixed;left:8px;right:8px;bottom:10px;width:auto;z-index:4}
@@ -131,3 +129,4 @@ body.lcdon:after{opacity:.35}body.lcdon:before{opacity:.25;animation:none}
 .osd{align-items:center;height:28px}.mute{pointer-events:auto;margin:-9px 0;padding:9px 14px;height:46px;background:none;border:0;color:inherit}.mute svg{display:block;width:51px;height:28px;fill:#fff;overflow:visible;filter:drop-shadow(1px 0 #e11a)}.mute .w,.mute .x{fill:none;stroke:#fff;stroke-width:2.4}.mute .x{stroke:#ff3b30}
 .addr{font:34px/1.2 Tape,monospace;color:#fff;margin:14px 0;user-select:text;overflow-wrap:anywhere}
 .trip{display:flex;justify-content:space-between;gap:10px;font-size:26px;border-top:2px solid var(--ink);padding-top:5px}#mirror{flex:1 1 0;min-height:200px;width:100%;border:0;font:inherit;background:var(--lcd);color:var(--ink);display:flex;align-items:center;justify-content:center;text-align:center;padding:10px}#pick{position:relative;touch-action:none;user-select:none;cursor:crosshair;line-height:0}#pick img{width:100%;pointer-events:none}#pick i{display:none;position:absolute;box-sizing:border-box;border:3px solid #ff2a1a;box-shadow:0 0 0 999px rgba(0,0,0,.45);pointer-events:none}#pick{overflow:hidden}
+.away{align-self:center;min-height:44px;padding:0 14px;font-size:21px;text-decoration:underline;text-underline-offset:4px;opacity:.75}

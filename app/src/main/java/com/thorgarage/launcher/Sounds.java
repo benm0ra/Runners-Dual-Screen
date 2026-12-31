@@ -8,7 +8,7 @@ import android.media.SoundPool;
 import java.util.HashMap;
 import java.util.Map;
 
-/** The short sounds of the menus. They come from res/raw/sfx_*.ogg, made by tools/make-sounds.py. */
+/** The short sounds of the menus. res/raw/sfx_*.ogg and the music, menu.ogg, were made with ElevenLabs. */
 final class Sounds {
     private static final String[] NAMES = {"move", "pick", "back", "shift", "beep", "launch"};
     private static final long TAIL = 2500; // the longest one is over by then

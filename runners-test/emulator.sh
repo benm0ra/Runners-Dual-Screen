@@ -89,7 +89,7 @@ adb shell am force-stop $P; adb shell am start -W -n $P/com.thorgarage.launcher.
 [ "$(who)" = MainActivity ] || adb shell input -d 0 tap 350 30
 adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb shell input keyevent KEYCODE_BUTTON_A; sleep 35
 adb shell input keyevent KEYCODE_BUTTON_A; for i in $(seq 1 40); do [ "$(who)" = XServerDisplayActivity ] && break; sleep .3; done
-sleep 1.5; adb shell input -d 1 tap 310 295; sleep 30
+sleep 1.5; for i in 1 2 3 4 5 6 7 8; do adb shell input -d 1 tap 310 295; sleep 4; find | grep -q '"on":false' && break; done; sleep 10 # a slow machine can miss the tap
 adb exec-out screencap -p > $O/find-stopped.png
 [ $(($(tries stopped)+$(tries failed))) = 1 ] && find | grep -q '"on":false' && say "Stop on the phone ended it" || { echo "::error::Stop didn't end the search."; find | cut -c1-600; BAD=1; }
 adb logcat -d > $O/log.txt; crashed

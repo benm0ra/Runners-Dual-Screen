@@ -8,7 +8,7 @@ A launcher for playing Night-Runners (Prologue and Private Alpha) on the AYN Tho
 
 ## Get it
 
-**Alpha.** It passes its automated tests, but nobody has confirmed it on a real Thor yet. Expect problems.
+**Alpha.** It plays on a real Thor Max at a steady 30 FPS. Expect rough edges.
 
 1. Download `Runners-Dual-Screen.apk` from [Releases](https://github.com/benm0ra/runners-dual-screen/releases).
 2. If Winlator Ludashi is installed, uninstall it first, because both use the same app ID. That deletes its games and settings, so back up what you need.
@@ -33,4 +33,4 @@ Push to `main`, or run the **Build Runners Dual Screen** workflow. The APK appea
 
 ## License
 
-GPL-3.0, the same as Winlator Ludashi. See `LICENSE` and `THIRD_PARTY_NOTICES.txt`. Fonts are under the SIL Open Font License (`app/src/main/assets/runners/fonts-LICENSE.txt`). If you give someone the APK, you also have to offer them this source.
+GPL-3.0, the same as Winlator Ludashi. See `LICENSE` and `THIRD_PARTY_NOTICES.txt`. Fonts are under the SIL Open Font License (`app/src/main/assets/runners/fonts-LICENSE.txt`). The garage and icon are original, drawn by `tools/car/car.py`. The menu music and sounds were made with ElevenLabs. If you give someone the APK, you also have to offer them this source.

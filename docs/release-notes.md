@@ -8,6 +8,8 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 3. Install the APK, open it and follow the three steps. The first launch takes a few minutes to set up.
 
 ### New in 1.13
+- **A real garage.** The menu has a new, original car: red for the Private Alpha, silver for the Prologue. Its headlights start up when the game is ready. The app icon matches.
+- **Menu music,** a new drum and bass track, and new sound effects to go with it.
 - **The game's map and gauges on the bottom screen while you drive.** Nothing to set up. Tap to switch between both, map or gauges.
 - **Fixed: the crash when you quit.** 1.12 added the missing Windows function in a place that can't run. If the game ever crashes, the app now closes it and goes back to the launcher (with the FPS counter on).
 - **Patreon sign-in opens in your own browser,** on the other screen, while the game keeps running. Before, the page stayed blank.
@@ -28,7 +30,7 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 - **Reports are quicker and safer to make.** The app no longer searches the Thor's whole storage for the game's log.
 
 ### New in 1.10
-- **Menu sounds.** Moving, picking, switching tabs, the phone's keys and launching all have their own. They're original, and never play over a running game.
+- **Menu sounds.** Moving, picking, switching tabs, the phone's keys and launching all have their own. They never play over a running game.
 - **One button for quiet.** The speaker next to the clock, or Y on the controller: once stops the music, twice silences everything, three times brings it back.
 - **Open on a computer.** Setup, Help shows a short address. Open it on a computer on the same Wi-Fi and copy the report there. Reports now also include Unity's own crash report and the run before.
 - **Max FPS no longer uses Extreme CPU mode.** The first crash on a real Thor happened with it. You can still pick Extreme under Speed.

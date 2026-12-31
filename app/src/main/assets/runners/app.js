@@ -41,25 +41,11 @@ const seg = (key, title, help, opts, tech) => `<div class="opt"><h3><span lang="
   opts.map(([v, l, t]) => `<button data-key="${key}" data-val="${esc(v)}" aria-pressed="${String(tune()[key]) === String(v)}">${esc(l)}${t ? `<small>${esc(t)}</small>` : ""}</button>`).join("") + `</div></div>`;
 const sw = (key, title, help, on, tech) => `<button class="sw" role="switch" data-sw="${key}" aria-checked="${!!on}"><span><b>${title}${tech ? ` <small>${tech}</small>` : ""}</b>${help ? `<small>${help}</small>` : ""}</span><i aria-hidden="true"><em>On</em><em>Off</em></i></button>`;
 
-/* Parked under a tube light, seen from behind. Original drawings, not any real model. */
-function car(kind, lit) {
-  const a = kind === "alpha", lamp = x => `<circle class="lamp" cx="${x}" cy="118" r="15"/><circle class="bulb" cx="${x}" cy="118" r="6"/>`;
-  const wing = a ? `<path class="shell" d="M58 60H342L336 71H64Z"/><path class="shell" d="M104 70H114V96H104ZM286 70H296V96H286Z"/>` : `<path class="shell" d="M84 88Q200 70 316 88L320 97H80Z"/>`;
-  return `<svg class="car ${lit ? "" : "dark"}" viewBox="0 0 400 232" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><defs>
-    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#87948b"/><stop offset=".3" stop-color="#36423b"/><stop offset="1" stop-color="#0d1210"/></linearGradient>
-    <linearGradient id="trailL" x1="1" x2="0"><stop offset="0" stop-color="#ff2a22"/><stop offset="1" stop-color="#ff2a22" stop-opacity="0"/></linearGradient>
-    <linearGradient id="trailR" x1="0" x2="1"><stop offset="0" stop-color="#ff2a22"/><stop offset="1" stop-color="#ff2a22" stop-opacity="0"/></linearGradient>
-    <radialGradient id="bloom"><stop offset="0" stop-color="#ff3a30" stop-opacity=".75"/><stop offset="1" stop-color="#ff1a10" stop-opacity="0"/></radialGradient></defs>
-    <ellipse cx="200" cy="216" rx="196" ry="15" fill="#000" opacity=".8"/>
-    <path class="tyre" d="M34 158H98V214Q66 220 38 212ZM302 158H366L362 212Q334 220 302 214Z"/>
-    <path fill="#070a09" d="M96 92L128 38Q200 26 272 38L304 92Z"/><path class="shell" d="M78 96L120 34Q200 18 280 34L322 96H304L268 43Q200 32 132 43L96 96Z"/><path fill="#c9e2d0" opacity=".13" d="M140 46Q170 41 200 40L168 92H112Z"/>${wing}
-    <path class="shell" d="M40 104Q46 92 82 92H318Q354 92 360 104L380 150Q384 188 364 194H36Q16 188 20 150Z"/>
-    <path fill="#060807" d="M46 98H354L362 138H38Z"/><path fill="#0a0e0c" d="M70 172H330L316 198H84Z"/><path stroke="#46534b" stroke-width="2" d="M130 174V196M165 174V197M235 174V197M270 174V196"/>
-    <path stroke="#dfeee2" stroke-width="2" opacity=".5" fill="none" d="M44 101Q60 93 82 93H318Q342 93 356 101"/>
-    ${[78, 116, 284, 322].map(lamp).join("")}<rect x="162" y="106" width="76" height="28" fill="#dfe6dc"/><text class="plate" x="200" y="127">XX XX</text>
-    <ellipse cx="292" cy="190" rx="14" ry="9" fill="#030404" stroke="#7d8b82" stroke-width="3"/>
-    ${lit ? `<g class="glow"><rect x="-240" y="112" width="318" height="5" fill="url(#trailL)"/><rect x="-160" y="121" width="238" height="3" fill="url(#trailL)"/><rect x="322" y="112" width="318" height="5" fill="url(#trailR)"/><rect x="322" y="121" width="238" height="3" fill="url(#trailR)"/>
-    <ellipse cx="97" cy="118" rx="80" ry="56" fill="url(#bloom)"/><ellipse cx="303" cy="118" rx="80" ry="56" fill="url(#bloom)"/><ellipse cx="200" cy="216" rx="190" ry="13" fill="#b3120c" opacity=".42"/></g>` : ""}</svg>`;
+/* The garage. An original car, drawn by tools/car/car.py, not any real model. Its lights start up when the build can launch. */
+function garage(kind, lit) {
+  const now = kind + lit, start = lit && garage.was !== now;
+  garage.was = now;
+  return `<div class="room" aria-hidden="true"><img src="${kind}-dark.webp" alt="">${lit ? `<img class="lit ${start ? "start" : ""}" src="${kind}-lit.webp" alt="">` : ""}</div>`;
 }
 const clock = () => new Date().toLocaleDateString("en", { weekday: "short" }) + " " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const goLabel = () => N.storage ? (build().path && build().ok ? "Launch " : "Import ") + TITLE[D.current] : "Allow file access";
@@ -82,7 +68,7 @@ function sign() {
     return `<button class="bay ${sel ? "sel" : ""}" data-build="${k}" aria-pressed="${sel}"><b>${TITLE[k]}</b><span>${esc(sub)}</span></button>`;
   };
   const ready = build().path && build().ok;
-  return `<div class="room" aria-hidden="true"><i class="tube"></i><i class="floor"></i>${car(D.current, ready)}</div>
+  return `${garage(D.current, ready)}
     <section class="tape" aria-label="Choose a build"><h1 class="vh">Runners Dual Screen</h1><div class="osd"><span class="clock">${clock()}</span>${audioButton()}<span>${N.battery.level}%</span></div>
     <div class="bays">${KINDS.map(bay).join("")}</div>
     <button class="go big" data-act="go">${goLabel()}</button></section>`;
@@ -289,7 +275,7 @@ function batteryLeft(mins) {
   return N.battery.charging || mins < 10 || used < 1 ? "" : "about " + mm(Math.round(N.battery.level / used * mins / 5) * 5) + " left";
 }
 const MARK = { good: "Ran well", slow: "Too slow", glitch: "Broken picture", crash: "Crashed" };
-const away = isDash ? `<button class="btn" data-act="closeDash">Put the phone away</button>` : "";
+const away = isDash ? `<button class="away" data-act="closeDash">Put the phone away</button>` : "";
 /* The game's own map and gauges on the phone. Only copied while this page is open, and never during a test. */
 const SHOW = ["both", "map", "gauges"];
 let still = null; // the still being cut: { src, box }
