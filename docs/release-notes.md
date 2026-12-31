@@ -8,11 +8,11 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 3. Install the APK, open it and follow the three steps. The first launch takes a few minutes to set up.
 
 ### New in 1.13
-- **The game's map and gauges, big on the phone.** They show by themselves while you drive, with nothing to set up. The map is redrawn in the phone's style. Tap to see both, only the map or only the gauges. The phone no longer asks how the game is running. That moved to a page called Trouble. You can turn the map and gauges off in Setup.
-- **Signing in to Patreon from the game opens your own browser,** on the other screen, so the game keeps running and hears that you signed in. Before, it opened a blank page.
-- **Fixed: the crash when you quit.** 1.12 added the Windows function the game was missing, but in a place that can't run, so quitting still crashed.
-- **Crashes are easier to find.** The run log says when something crashed, and keeps the game's log from the run before.
-- **Fixed: a repair that was cut short,** for example by an empty battery, is now finished on the next launch.
+- **The game's map and gauges on the bottom screen while you drive.** Nothing to set up. Tap to switch between both, map or gauges.
+- **Fixed: the crash when you quit.** 1.12 added the missing Windows function in a place that can't run. If the game ever crashes, the app now closes it and goes back to the launcher (with the FPS counter on).
+- **Patreon sign-in opens in your own browser,** on the other screen, while the game keeps running. Before, the page stayed blank.
+- **Less clutter.** Fewer settings, pages and words. A run of ten minutes or more counts as good, so the app no longer asks.
+- **Better logs.** They show when something crashed, and keep the game's log from the run before.
 
 ### New in 1.12
 - **A likely fix for the crash while driving.** The game crashed twice on a real Thor, after 11 minutes and after one, both on Max FPS. The Extreme CPU mode turned off a protection that keeps the processor cores in step, and so did Fast, which four of the five old profiles used. Both new modes keep it on. With it on, the same game ran for over 17 minutes without a crash, about four of them driving and the rest parked on the road.

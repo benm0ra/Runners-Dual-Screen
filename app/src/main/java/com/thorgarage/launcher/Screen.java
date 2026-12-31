@@ -402,6 +402,13 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
     /** True right after the game opened a web page over itself. It has to keep running then, or it never hears that a sign-in worked. */
     public static boolean leftForBrowser() { return android.os.SystemClock.elapsedRealtime() - browsing < 4000; }
 
+    /** Where a sign-in returns to: only the kind of address and the server, never a code or a name. */
+    private static String back(Uri page) {
+        String all = Uri.decode(Uri.decode(page.toString()));
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("redirect_uri=([a-zA-Z][a-zA-Z0-9+.-]*://[^/?&#@]*)").matcher(all);
+        return m.find() ? ". The sign-in returns to " + m.group(1) : "";
+    }
+
     /** Opens a page for the game, on the other screen if there is one. The address isn't logged, because a sign-in's can be private. */
     public static void browse(final android.app.Activity game, String url) {
         final Uri page = Uri.parse(url);
@@ -413,9 +420,9 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
             Intent open = new Intent(Intent.ACTION_VIEW, page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             browsing = android.os.SystemClock.elapsedRealtime();
             try {
-                if (other >= 0) try { game.startActivity(open, on(other)); RunLog.note("Opened a web page for the game on the other screen"); return; } catch (RuntimeException e) { /* some browsers only open on the main screen */ }
+                if (other >= 0) try { game.startActivity(open, on(other)); RunLog.note("Opened a web page for the game on the other screen" + back(page)); return; } catch (RuntimeException e) { /* some browsers only open on the main screen */ }
                 game.startActivity(open);
-                RunLog.note("Opened a web page for the game");
+                RunLog.note("Opened a web page for the game" + back(page));
             } catch (RuntimeException e) {
                 RunLog.note("No browser could open the game's web page");
                 android.widget.Toast.makeText(game, "The game wants to open a web page, but no browser is installed.", android.widget.Toast.LENGTH_LONG).show();
@@ -669,7 +676,6 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
                 game.putExtra("runId", run).putExtra("runExe", exe.getName()).putExtra("runAsk", o.optBoolean("ask")).putExtra("runJudge", o.optBoolean("judge"));
                 if (o.has("try")) game.putExtra("runTry", o.getString("try"));
                 if (!back) prefs().edit().putString("outcome", new JSONObject().put("run", run).put("state", "running").toString()).commit(); // still there if the app is killed
-                CarFeed.start();
                 int second = otherThan(Display.DEFAULT_DISPLAY);
                 gameDisplay = swap && second >= 0 ? second : Display.DEFAULT_DISPLAY;
                 openKind = kind;

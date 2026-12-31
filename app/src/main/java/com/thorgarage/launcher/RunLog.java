@@ -155,7 +155,7 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
     /** Saved at once, because quitting the game ends this process. find means the person asked to look for settings. */
     private void store(boolean find) {
         if (run.isEmpty()) return;
-        try { game.getSharedPreferences("garage", Activity.MODE_PRIVATE).edit().putString("outcome", watch.json(run, time()).put("find", find).toString()).commit(); }
+        try { game.getSharedPreferences("garage", Activity.MODE_PRIVATE).edit().putString("outcome", watch.json(run, time()).put("find", find).put("crashed", dead).toString()).commit(); }
         catch (JSONException ignored) {}
     }
 
@@ -187,6 +187,7 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
     public static void frames(long count) {
         RunLog log = current;
         if (log == null) return;
+        if (count > 0) log.lastFrame = android.os.SystemClock.elapsedRealtime();
         log.watch.frames(log.time(), count);
         log.speed(count);
         // The engine may not recognise the game's window, but counted pictures are proof. Nothing may cover them then.
@@ -317,9 +318,26 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
         if (line == null || line.startsWith("_r_debug")) return;
         if (line.length() > 600) line = line.substring(0, 600);
         write(line);
-        if (!crashed && (line.startsWith("wine: Unhandled ") || line.startsWith("wine: Unimplemented function "))) { crashed = true; note("Something crashed. The line above says what"); }
+        if (!crashed && (line.startsWith("wine: Unhandled ") || line.startsWith("wine: Unimplemented function "))) { crashed = true; note("Something crashed. The line above says what"); afterCrash(4); }
         if (!watch.settled()) watch.line(time(), line); // once the game runs, nobody needs its lines weighed
     }
+
+    /**
+     * A crashed game leaves its last picture and Unity's crash window on the screen. Once no new picture has come for a while,
+     * this closes it and goes back to the launcher. Pictures are only counted while the FPS counter is on.
+     */
+    private void afterCrash(final int left) {
+        UI.postDelayed(new Runnable() { public void run() {
+            if (current != RunLog.this || over || pausedAt > 0 || !watch.state().equals(LaunchWatch.WORKS) || !watch.counted()) return;
+            if (android.os.SystemClock.elapsedRealtime() - lastFrame < 5000) { if (left > 0) afterCrash(left - 1); return; } // something else crashed, and the game goes on
+            dead = true;
+            store(false);
+            note("The game is gone, so it was closed");
+            quit();
+        } }, 7000);
+    }
+    private boolean dead;
+    private volatile long lastFrame;
 
     private synchronized void write(String line) {
         if (out == null) return;

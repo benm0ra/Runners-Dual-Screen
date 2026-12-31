@@ -6,7 +6,7 @@ const KINDS = ["alpha", "prologue"], TITLE = { alpha: "Private Alpha", prologue:
 const isDash = location.hash === "#dash";
 let N = JSON.parse(Native.state());          // what the phone side knows
 let D = load();                               // what we remember
-let tab = "performance", dashHere = false, part = "", expOpen = false, demo = 0, live = null, liveAt = 0, page = "", pageAuto = false, hudOff = false, closeSheet = null, importing = null;
+let tab = "performance", dashHere = false, part = "", expOpen = false, page = "", pageAuto = false, closeSheet = null, importing = null;
 
 function load() {
   let d = {};
@@ -102,22 +102,15 @@ function steps() {
       (i.available ? `<button class="btn main" data-act="download">Download ${TITLE[D.current]}</button>` : N.itch.user ? "" : `<button class="btn main" data-act="connect">Connect itch.io</button>`) + `<button class="btn" data-act="files">Use my own files</button>`) +
     step(2, "Race", N.engine.ready ? "The car lights up when the game is ready to launch." : "The app is still setting itself up. You can bring in the game meanwhile.") + `</ol>`;
 }
-/* Fixes for a game that crashes or looks wrong. None of these is needed for a good run. */
-const more = (s, now, good) => seg("driver", "Graphics driver", "Try AYN's own if the picture breaks.", [["turnip27.0.0", "Community", "Turnip 27"], ["System", "AYN's own", "System"], ...D.drivers.map(d => [d, "Added", d])]) +
+/* What a mode sets by itself, and fixes that Help hands out. A switch only shows here once it isn't what the mode chose, so it can be put back. */
+const FIXES = [["sharpen", "Sharpen", ""], ["bigCores", "Fast cores only", ""], ["lowLatency", "Quicker controls", ""], ["fastMemory", "Fast graphics memory", "Turn it off if you see flickering."], ["threads", "Draw with more cores", ""],
+  ["forceVulkan", "Direct graphics", ""], ["skipVideos", "Skip the game's videos", ""], ["otherDecoder", "Other video decoder", ""], ["steady", "In step with the screen", ""], ["sound", "Sound", ""]];
+const more = (s, now, good) => seg("driver", "Graphics driver", "Picture broken? Try AYN's own.", [["turnip27.0.0", "Community", "Turnip 27"], ["System", "AYN's own", "System"], ...D.drivers.map(d => [d, "Added", d])]) +
   `<div class="row"><button class="btn" data-act="addDriver">Add a driver</button>${D.drivers.includes(s.driver) ? `<button class="btn" data-act="dropDriver">Forget ${esc(s.driver)}</button>` : ""}</div>` +
-  seg("dxvk", "Graphics translator", "Try Older if the screen stays black.", [["2.3.1", "Newer", "2.3.1"], ["1.10.3", "Older", "1.10.3"], ...s.dxvk === "wined3d" ? [["wined3d", "Basic", "WineD3D"]] : []], "DXVK") +
-  seg("preset", "CPU mode", "Safe is slowest. Extreme can crash after a while.", [["COMPATIBILITY", "Safe"], ["INTERMEDIATE", "Middle"], ["PERFORMANCE", "Fast"], ["EXTREME", "Extreme"]]) +
-  sw("sharpen", "Sharpen", "Makes 480p and 540p look clearer for a small cost.", s.sharpen) +
-  sw("bigCores", "Fast cores only", "Keeps the game off the slow battery-saving cores.", s.bigCores) +
-  sw("lowLatency", "Quicker controls", "Queues fewer frames, so steering reacts sooner.", s.lowLatency) +
-  sw("frameGen", "Frame generation", "Adds an in-between frame for each real one. Looks smoother, but steering reacts a little later.", s.frameGen) +
-  sw("fastMemory", "Fast graphics memory", isTurnip(s) ? "May raise FPS. Turn it off if you see flickering or blocks." : "Only works with a Turnip driver.", s.fastMemory, "Turnip") +
-  sw("threads", "Draw with more cores", "Edits one game setting and keeps a copy, so turning it off puts it back.", s.threads, "Threaded rendering") +
-  sw("forceVulkan", "Direct graphics", "Skips the translator. Only works if the build includes Vulkan.", s.forceVulkan, "Vulkan") +
-  sw("skipVideos", "Skip the game's videos", "For a build that sticks on its intro. Sets its video files aside and puts them back when you turn this off.", s.skipVideos) +
-  sw("otherDecoder", "Other video decoder", "Try it if videos stay black.", s.otherDecoder, "FFmpeg") +
-  sw("steady", "In step with the screen", "Try it if the picture tears or stays black.", s.steady, "FIFO") +
-  sw("sound", "Sound", "Turn it off if the game crashes while starting.", s.sound) +
+  seg("dxvk", "Graphics translator", "Black screen? Try Older.", [["2.3.1", "Newer", "2.3.1"], ["1.10.3", "Older", "1.10.3"], ...s.dxvk === "wined3d" ? [["wined3d", "Basic", "WineD3D"]] : []], "DXVK") +
+  seg("preset", "CPU mode", "Extreme can crash.", [["COMPATIBILITY", "Safe"], ["INTERMEDIATE", "Middle"], ["PERFORMANCE", "Fast"], ["EXTREME", "Extreme"]]) +
+  sw("frameGen", "Frame generation", "Smoother picture, slower steering.", s.frameGen) +
+  FIXES.filter(([k]) => s[k] !== Object.assign({}, DEFAULTS, PROFILES[s.fps ? 0 : 1].set)[k]).map(([k, name, about]) => sw(k, name, about, s[k])).join("") +
   `<div class="row" style="margin-top:12px"><button class="btn" data-act="args">${s.extraArgs ? "Launch options: " + esc(s.extraArgs) : "Add launch options"}</button></div>
   <div class="step"><h3>Tunes</h3><div class="row"><button class="btn" data-act="saveTune">Save current tune</button>${D.saved.some(p => p.name === now) ? `<button class="btn" data-act="deleteTune">Delete ${esc(now)}</button>` : ""}<button class="btn" data-act="share">Share tune</button><button class="btn" data-act="paste">Paste tune</button><button class="btn" data-act="toOther">Copy to ${TITLE[D.current === "alpha" ? "prologue" : "alpha"]}</button></div>
   ${good && JSON.stringify(good) !== JSON.stringify(s) ? `<div class="row"><button class="btn" data-act="lastGood">Go back to the last tune that ran well</button></div>` : ""}</div>`;
@@ -128,11 +121,11 @@ const PAGES = {
     const card = (p, i, own) => `<button class="prof" data-prof="${i}" data-mine="${own ? 1 : ""}" aria-pressed="${now === p.name}"><b>${esc(p.name)}</b><span>${esc(p.about || pLabel(p.set) + ", " + driverName(p.set.driver || s.driver))}</span></button>`;
     return PROFILES.map((p, i) => card(p, i)).join("") + D.saved.map((p, i) => card(p, i, true)).join("") +
       (mine ? `<button class="prof" data-prof="c" aria-pressed="${now === "Custom"}"><b>Custom</b><span>${esc("Your own settings, " + pLabel(mine) + ". Kept when you pick a mode")}</span></button>` : "") +
-      seg("resolution", "Resolution", "The biggest difference to speed. Lower is faster.", [["854x480", "480p"], ["960x540", "540p"], ["1280x720", "720p"], ["1920x1080", "1080p"]]) +
-      seg("fps", "Frame cap", "A steady 30 often feels better than a jumpy 45.", [[30, "30"], [40, "40"], [60, "60"], [0, "Off"]]) +
+      seg("resolution", "Resolution", "Lower is faster.", [["854x480", "480p"], ["960x540", "540p"], ["1280x720", "720p"], ["1920x1080", "1080p"]]) +
+      seg("fps", "Frame cap", "", [[30, "30"], [40, "40"], [60, "60"], [0, "Off"]]) +
       sw("hud", "FPS counter", "", s.hud) +
-      `<div class="step"><h3>Want more speed?</h3><p class="note">Lower the graphics in the game's own settings. The Thor's graphics chip is what holds it back, so this helps more than anything here. With lower graphics, 720p may hold 30 too.</p></div>` + autoPanel() +
-      `<button class="fold" data-act="experimental" aria-expanded="${expOpen}"><span><b>More settings</b><small>Only if something is wrong, or to save and share tunes</small></span><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 8L12 17L20 8" fill="none" stroke="currentColor" stroke-width="3"/></svg></button>` + (expOpen ? more(s, now, good) : "");
+      `<p class="note tip">Lowering the graphics in the game's own settings helps speed most.</p>` + autoPanel() +
+      `<button class="fold" data-act="experimental" aria-expanded="${expOpen}"><span><b>More settings</b></span><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 8L12 17L20 8" fill="none" stroke="currentColor" stroke-width="3"/></svg></button>` + (expOpen ? more(s, now, good) : "");
   },
   news() {
     const list = posts();
@@ -157,12 +150,12 @@ const SETUP = {
       ${N.itch[D.current].update ? `<p class="note">New on itch.io: ${esc(N.itch[D.current].name)}</p>` : ""}
       <div class="row">${N.itch[D.current].update ? `<button class="btn main" data-act="download">Update ${TITLE[D.current]}</button>` : ""}<button class="btn" data-act="import">Import a build</button>${b.path ? `<button class="btn" data-act="remove">Remove ${TITLE[D.current]}</button>` : ""}</div></div>
       <div class="step"><h3>itch.io</h3>${N.itch.user ? `<p class="note">Connected as ${esc(N.itch.user)}. ${esc(itchLine())}</p><div class="row">${N.itch[D.current].available && !N.itch[D.current].update ? `<button class="btn" data-act="download">Download ${TITLE[D.current]}</button>` : ""}<button class="btn" data-act="check">Check for updates</button><button class="btn" data-act="disconnect">Disconnect</button></div>`
-        : `<p class="note">Connect your account to download builds and get updates here.</p><div class="row"><button class="btn" data-act="connect">Connect itch.io</button></div>`}</div>`;
+        : `<p class="note">Download builds and get updates here.</p><div class="row"><button class="btn" data-act="connect">Connect itch.io</button></div>`}</div>`;
   },
   saves() {
     const v = JSON.parse(Native.saves(D.current)), slots = v.slots || [], name = TITLE[D.current], free = slots.findIndex(s => !s.time) + 1;
     if (running() || N.playing || v.busy) return `<div class="step"><h3>${name} saves</h3><p class="note">${v.busy ? "Copying your saves." : "Quit the game to manage its saves."}</p></div>`;
-    return `<div class="step"><h3>Save slots</h3><p class="note">Copies of your ${name} progress as the game last saved it. A race you haven't finished isn't included.</p>
+    return `<div class="step"><h3>Save slots</h3><p class="note">Copies of your ${name} progress.</p>
       ${slots.map((s, i) => s.time ? `<button class="prof slot" data-slot="${i + 1}"><b>${esc(s.label || "Slot " + (i + 1))}</b><span>${esc(when(s.time))}</span></button>` : "").join("")}
       <div class="row">${free ? `<button class="btn main" data-slotnew="${free}">Save to a new slot</button>` : `<p class="note">All ten slots are full. Pick one to replace it.</p>`}</div></div>` +
       sw("autoBackup", "Back up after every run", "Keeps the last five on this Thor.", v.auto) + (v.autoNote ? `<p class="note bad">${esc(v.autoNote)}</p>` : "") +
@@ -170,16 +163,16 @@ const SETUP = {
       <div class="row"><button class="btn" data-save="backup">Back up now</button>${v.time ? `<button class="btn" data-save="restore">Restore it</button><button class="btn" data-save="export">Export it</button>` : ""}<button class="btn" data-save="import">Restore from a file</button></div></div>` + safeCard();
   },
   screens() {
-    return (N.displays > 1 ? sw("dash", "Phone on the other screen", "Launch, switch tunes, read news, see your run log and keep notes there.", D.dash && !N.phoneClosed) + sw("swap", "Swap screens", "Plays the game on the phone's screen and moves the phone to the main one.", D.swap) + sw("map", "Map and gauges on the phone", "Shows them big while you drive. Costs a little speed, so turn it off if the game struggles.", D.map !== false) : "") +
-      `<div class="step"><h3>Menu sound</h3><p class="note">${N.track ? "The music is " + esc(N.track) + "." : "There's no music yet. Choose any song on your Thor."} It all stops when a game starts. Y on the controller switches too: once for no music, twice for silence, three times to bring it back.</p>
+    return (N.displays > 1 ? sw("dash", "Phone on the other screen", "", D.dash && !N.phoneClosed) + sw("swap", "Swap screens", "Plays the game on the bottom screen.", D.swap) + sw("map", "Map and gauges on the phone", "Shown while you drive. Costs a little speed.", D.map !== false) : "") +
+      `<div class="step"><h3>Menu sound</h3><p class="note">${N.track ? esc(N.track) + ". " : "No music yet. "}Y switches it too.</p>
       <div class="seg" role="group" aria-label="Menu sound">${AUDIO.map(([l], i) => `<button data-audio="${i}" aria-pressed="${D.audio === i}">${l}</button>`).join("")}</div>
       <div class="row"><button class="btn" data-act="track">${N.track ? "Change track" : "Choose a track"}</button>${N.ownTrack && N.beat ? `<button class="btn" data-act="clearTrack">Use the built-in beat</button>` : ""}</div></div>`;
   },
   help() {
-    return findPanel() + `<div class="step"><h3>If a build won't run well</h3><p class="note">Say what went wrong and get the next thing to try.</p><div class="row"><button class="btn main" data-act="rate">Get help with the last run</button></div></div>
-      <div class="step"><h3>Ask someone else</h3><p class="note">The report lists your Thor, build and tune, plus the log of the last launch. It's also saved in RunnersDualScreen/logs.</p><div class="row"><button class="btn main" data-act="sendReport">Open on a computer</button><button class="btn" data-act="shareReport">Share report</button><button class="btn" data-act="report">Copy report</button></div></div>
+    return findPanel() + `<div class="step"><h3>If a build won't run well</h3><p class="note">Get the next setting to try.</p><div class="row"><button class="btn main" data-act="rate">Get help with the last run</button></div></div>
+      <div class="step"><h3>Ask someone else</h3><p class="note">The report has your Thor, settings and the last run.</p><div class="row"><button class="btn main" data-act="sendReport">Open on a computer</button><button class="btn" data-act="shareReport">Share report</button><button class="btn" data-act="report">Copy report</button></div></div>
       <div class="step"><h3>App version</h3><p class="note">${esc(N.update.current)}. ${N.update.version ? "Version " + esc(N.update.version) + " is available." : N.update.checked ? "No newer version when last checked, " + esc(when(N.update.checked)) + "." : "Not checked yet."}</p><div class="row"><button class="btn" data-act="updateCheck">Check for app updates</button></div></div>
-      <div class="step"><h3>Advanced</h3><p class="note">Touch controls and other options live in the Winlator engine that runs the games.</p><div class="row"><button class="btn" data-act="engineSettings">Open engine settings</button></div></div>`;
+      <div class="step"><h3>Advanced</h3><p class="note">Touch controls and the rest.</p><div class="row"><button class="btn" data-act="engineSettings">Open engine settings</button></div></div>`;
   }
 };
 
@@ -189,7 +182,7 @@ const when = t => new Date(t).toLocaleString([], { day: "numeric", month: "short
 const safeState = () => { try { return JSON.parse(Native.safe()); } catch (e) { return {}; } };
 function safeCard() {
   const s = safeState(), text = s.found ? "An earlier install left a copy of its saves and tunes on this Thor." : !s.on ? "Allow file access and the app also keeps a copy where uninstalling can't delete it."
-    : s.note ? s.note : "Your slots, backups, tunes and notes are also kept in " + (s.dir || "RunnersDualScreen/backup") + ", so they're still there if you uninstall the app.";
+    : s.note ? s.note : "Saves, tunes and notes stay in " + (s.dir || "RunnersDualScreen/backup") + ".";
   return `<div class="step"><h3>If you uninstall</h3><p class="note${s.note && !s.found ? " bad" : ""}">${esc(text)}</p>${s.found ? `<div class="row"><button class="btn main" data-act="safeAsk">See what's there</button></div>` : !s.on ? `<div class="row"><button class="btn" data-act="storage">Allow file access</button></div>` : ""}</div>`;
 }
 /* After a reinstall: games are simply added again, and the rest is offered once. */
@@ -256,7 +249,7 @@ function working(t) { sheet(`<h2>${esc(t)}</h2><p class="note">This takes a few 
 
 function render() {
   document.body.classList.toggle("lcdon", isDash || dashHere);
-  Native.music(!isDash && D.audio === 0 && (!dashHere || demo > 0));
+  Native.music(!isDash && D.audio === 0 && !dashHere);
   if (isDash || dashHere) return renderDash();
   const keep = $(".body") && $(".body").scrollTop, page = app.scrollTop, f = focusKey();
   const newest = (posts()[0] || {}).url || "";
@@ -287,40 +280,6 @@ function focusKey() {
 }
 
 /* ---------- dashboard ---------- */
-
-const POLAR = (r, v) => { const a = (150 + 240 * v) * Math.PI / 180; return [(240 + r * Math.cos(a)).toFixed(1), (165 + r * Math.sin(a)).toFixed(1)]; };
-const arc = (r, a, b) => `M${POLAR(r, a)}A${r} ${r} 0 ${(b - a) * 240 > 180 ? 1 : 0} 1 ${POLAR(r, b)}`;
-/* Speed and RPM from the game mod, or the demo. Drawn once per rev limit, then only the moving parts change. */
-function drawCluster(t) {
-  const top = Math.ceil(t.maxRpm / 1000), box = $(".cluster");
-  if (!box || +box.dataset.top !== top) {
-    let marks = "";
-    for (let i = 0; i <= top; i++) {
-      const [x1, y1] = POLAR(140, i / top), [x2, y2] = POLAR(122, i / top), [x, y] = POLAR(103, i / top), red = i * 1000 >= t.maxRpm * .9;
-      marks += `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${red ? "#ff5a52" : "#39ff88"}" stroke-width="5"/><text x="${x}" y="${+y + 6}" font-size="17" font-weight="700">${i}</text>`;
-    }
-    app.className = "dash hud";
-    app.innerHTML = `<div class="cluster" data-top="${top}"><svg viewBox="70 10 340 255" role="img" aria-label="Car cluster"><path d="${arc(149, 0, 1)}" stroke="#2a1230" stroke-width="8" fill="none"/><path d="${arc(149, t.maxRpm * .9 / 1000 / top, 1)}" stroke="#ff2a22" stroke-width="8" fill="none"/>${marks}
-      <path id="rev" stroke="#ff3fd0" stroke-width="8" fill="none"/><path id="needle" stroke="#ff2a22" stroke-width="7" stroke-linecap="round"/>
-      <text id="spd" x="240" y="188" font-size="72" font-weight="800"></text><text x="240" y="210" font-size="16" font-weight="600">km/h</text><text id="gear" x="240" y="252" font-size="34" font-weight="800"></text></svg></div>
-      <p class="note" id="foot"></p><div class="row"><button class="btn" data-act="phone">Back to the phone</button>${isDash ? "" : `<button class="btn" data-act="closeDash">Back</button>`}</div>`;
-    renderDash.last = "";
-  }
-  const v = Math.min(1, t.rpm / 1000 / top);
-  $("#rev").setAttribute("d", arc(149, 0, Math.max(.001, v)));
-  $("#needle").setAttribute("d", `M${POLAR(90, v)}L${POLAR(140, v)}`);
-  $("#spd").textContent = Math.round(t.speed);
-  $("#gear").textContent = t.gear < 0 ? "R" : t.gear === 0 ? "N" : t.gear;
-  const foot = (demo ? "Demo, not live data. " : "") + `Battery ${N.battery.level}%, ${N.battery.temp.toFixed(0)}°C`;
-  if ($("#foot").textContent !== foot) $("#foot").textContent = foot;
-}
-function runDemo() {
-  if (!demo) return;
-  const t = (Date.now() - demo) / 1000 % 24, g = Math.min(6, 1 + Math.floor(t / 3)), into = Math.min(1, (t - (g - 1) * 3) / 3);
-  const out = t > 18, rpm = out ? 7800 - (t - 18) * 1000 : 3600 + into * 4600;
-  drawCluster({ speed: out ? 262 - (t - 18) * 30 : (g - 1 + into) * 43.5, rpm, maxRpm: 9000, gear: g });
-  requestAnimationFrame(runDemo);
-}
 
 const mm = m => m >= 60 ? Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") : m + " min";
 const running = () => !!(D.run && D.run.on);
@@ -369,38 +328,30 @@ const PHONE = {
     return `<h1>${TITLE[D.current]}</h1><p>${esc(summary(s))}</p>${N.itch[D.current].update ? `<p class="hot">Update ready. It's under Setup on the other screen.</p>` : ""}
       <div class="picks">${KINDS.map(k => `<button class="btn" data-build="${k}" aria-pressed="${D.current === k}">${TITLE[k]}</button>`).join("")}</div>
       ${isDash && Native.hasMain() && !running() ? `<button class="btn call" data-act="phoneGo">${goLabel()}</button>` : ""}
-      <div class="picks three">${quick.map(([p, i, mine]) => `<button class="btn" data-prof="${i}" data-mine="${mine}" aria-pressed="${now === p.name}">${esc(p.name)}</button>`).join("")}</div>
-      ${n ? `<button class="mail" data-post="0"><b>${esc(n.title)}</b></button>` : ""}`;
+      <div class="picks${quick.length > 2 ? " three" : ""}">${quick.map(([p, i, mine]) => `<button class="btn" data-prof="${i}" data-mine="${mine}" aria-pressed="${now === p.name}">${esc(p.name)}</button>`).join("")}</div>
+      ${n ? `<button class="mail" data-post="0"><b>${esc(n.title)}</b></button>` : ""}${away}`;
   },
   run() {
     const b = N.battery;
     if (finding()) return findPage();
-    if (!running()) {
-      const l = D.log[0];
-      return `<h1>Parked</h1><div class="gauges"><div><b>${b.level}%</b><span>${b.charging ? "Charging" : "Battery"}</span></div><div><b>${b.temp.toFixed(0)}°C</b><span>Battery heat</span></div></div>
-        ${l ? `<div class="entry"><b>Last run: ${TITLE[l.k]}, ${mm(l.mins)}</b><span>${MARK[l.res] || "Not rated"}, ${Math.round(l.hot)}°C peak</span></div>` : `<p>Start a game and this turns into its timer.</p>`}
-        <div class="entry"><p>${D.map === false ? "Turn on Map and gauges in Setup to see them here while you drive." : "The game's map and gauges show here while you drive."}</p></div>${away}`;
-    }
     if (D.run.auto) return testPage();
-    return `<h1>Trouble?</h1><p>${esc(TITLE[D.run.kind] + ", " + summary(D.run.settings || tune()))}</p>${D.find && D.find.got && !D.find.told ? `<p class="hot">These settings work, so they're saved.</p>` : ""}
-      <p>Say what's wrong and get a setting that may fix it.</p>${runButtons()}
-      ${isDash ? `<button class="btn" data-act="mirrorPick">${D.part ? "Show the map and gauges again" : "Show another part of the game"}</button>` : ""}${away}`;
+    return `<h1>What's wrong?</h1>${D.find && D.find.got && !D.find.told ? `<p class="hot">These settings work, so they're saved.</p>` : ""}${runButtons()}
+      ${isDash ? `<button class="btn" data-act="mirrorPick">${D.part ? "Show the map and gauges" : "Pick what this screen shows"}</button>` : ""}${away}`;
   },
   log() {
-    return `<h1>Runs</h1>` + (D.log.length ? D.log.map(l => `<div class="entry"><b>${TITLE[l.k]}, ${mm(l.mins)}</b><span>${esc(day(l.at))}. ${esc(l.tune)}. ${MARK[l.res] || "Not rated"}${l.used > 0 ? ", used " + l.used + "% battery" : ""}, ${Math.round(l.hot)}°C peak</span></div>`).join("") : `<p>Every race gets logged here with its tune, time, heat and battery use, so you can see which tune ran best.</p>${isDash && Native.hasMain() && !running() ? `<button class="btn call" data-act="phoneGo">${goLabel()}</button>` : ""}`);
+    return `<h1>Runs</h1>` + (D.log.length ? D.log.map(l => `<div class="entry"><b>${TITLE[l.k]}, ${mm(l.mins)}</b><span>${esc(day(l.at))}. ${esc(l.tune)}. ${MARK[l.res] || "Not rated"}${l.used > 0 ? ", used " + l.used + "% battery" : ""}, ${Math.round(l.hot)}°C peak</span></div>`).join("") : `<p>Your runs show up here with their time, heat and battery use.</p>${isDash && Native.hasMain() && !running() ? `<button class="btn call" data-act="phoneGo">${goLabel()}</button>` : ""}`);
   },
-  memo() { return `<h1>${TITLE[D.current]} memo</h1><button class="memo" data-act="memo" aria-label="Edit memo">${esc(D.memo[D.current] || "Tap to write. Parts to buy, gear ratios, who to race next.")}</button>`; }
+  memo() { return `<h1>${TITLE[D.current]} memo</h1><button class="memo" data-act="memo" aria-label="Edit memo">${esc(D.memo[D.current] || "Tap to write")}</button>`; }
 };
 function renderDash() {
-  if (demo || (live && Date.now() - liveAt < 3000 && page === "run" && !hudOff)) return;
   if (still && page === "live" && $("#pick")) return; // don't redraw under a finger
   D = load();
-  if (page === "live" && !canMirror()) { page = "run"; pageAuto = true; }
-  if (!PHONE[page] || pageAuto) { page = running() ? (canMirror() ? "live" : "run") : page === "run" && pageAuto ? "run" : "home"; pageAuto = true; }
+  const busy = running() || finding();
+  if (!PHONE[page] || pageAuto || page === "live" && !canMirror() || page === "run" && !busy || (page === "home" || page === "log") && busy) { page = canMirror() ? "live" : busy ? "run" : "home"; pageAuto = true; }
   if (running() && (N.battery.temp > D.run.hot || Date.now() - (D.run.seen || 0) > 60000)) { D.run.hot = Math.max(D.run.hot, N.battery.temp); D.run.seen = Date.now(); save(); }
   const b = N.battery, html = `<div class="phone"><div class="pbar"><i class="sig"><u></u><u></u><u></u><u></u></i><span>${clock()}</span><span>${b.level}%${b.charging ? " +" : ""}</span></div>
     <div class="lcd">${PHONE[page]()}</div>
-    <div class="keys">${(canMirror() ? [["live", "Drive"], ["memo", "Memo"], ["run", "Trouble"]] : [["home", "Home"], ["run", "Run"], ["log", "Log"], ["memo", "Memo"]]).map(([k, l]) => `<button data-page="${k}" aria-pressed="${page === k}">${l}</button>`).join("")}${isDash ? "" : `<button data-act="closeDash">Back</button>`}</div></div>`;
+    <div class="keys">${(canMirror() ? [["live", "Drive"], ["memo", "Memo"], ["run", "Trouble"]] : running() || finding() ? [["run", "Run"], ["memo", "Memo"]] : [["home", "Home"], ["log", "Runs"], ["memo", "Memo"]]).map(([k, l]) => `<button data-page="${k}" aria-pressed="${page === k}">${l}</button>`).join("")}${isDash ? "" : `<button data-act="closeDash">Back</button>`}</div></div>`;
   app.className = "dash";
   if (html !== renderDash.last || !$(".phone")) {
     const f = focusKey(), y = $(".lcd") && renderDash.page === page ? $(".lcd").scrollTop : 0;
@@ -418,7 +369,7 @@ function endRun(fresh) {
   if (end - r.at > 8000 && !r.find) D.log = [{ k: r.kind, at: r.at, mins: Math.floor((end - r.at) / 60000), tune: r.auto ? "Auto Tune test" : summary(r.settings || D.tunes[r.kind]), res: r.res || "", used: r.level - N.battery.level, hot: Math.max(r.hot, N.battery.temp) }].concat(D.log.filter(l => l.at !== r.at)).slice(0, 30); // one line per run, however often you leave it and go back
   save();
 }
-const runButtons = () => `<div class="runs"><button class="btn" data-run="good">Runs well</button><button class="btn" data-run="slow">Too slow</button><button class="btn" data-run="glitch">Picture is broken</button><button class="btn" data-run="crash">Crashed or stuck</button></div>`;
+const runButtons = good => `<div class="runs">${good ? `<button class="btn" data-run="good">Runs well</button>` : ""}<button class="btn" data-run="slow">Too slow</button><button class="btn" data-run="glitch">Picture is broken</button><button class="btn" data-run="crash">Crashed or stuck</button></div>`;
 
 /* ---------- sheets ---------- */
 
@@ -708,11 +659,20 @@ function askRun() {
   if (D.run && D.find && D.find.got && !D.find.told) { D.run.asked = true; return findWorked(true); }
   if (startFailed()) return;
   if (D.run && D.run.auto) return autoReturn();
+  const o = outcome(), crashed = !!(D.run && o.crashed && String(o.run) === String(D.run.at));
+  if (D.run && (crashed || D.log[0] && D.log[0].at === D.run.at && D.log[0].mins >= 10)) { // no need to ask
+    const k = D.run.kind;
+    D.run.asked = true; D.run.res = crashed ? "crash" : "good";
+    if (D.log[0] && D.log[0].at === D.run.at) D.log[0].res = D.run.res;
+    if (!crashed) { D.good[k] = Object.assign({}, D.run.settings || D.tunes[k]); D.memory[k].last = null; }
+    save(); render();
+    return crashed ? toast("The game crashed. Setup, Help has the next thing to try") : undefined;
+  }
   if (D.run) { D.run.asked = true; save(); }
   const kind = D.run ? D.run.kind : D.current;
   if (kind !== D.current) { D.current = kind; save(); }
   render();
-  sheet(`<p class="say">"So, how did it run?"</p><p class="note">${TITLE[kind]}. Pick one and the launcher suggests what to change.</p>${runButtons()}<div class="row"><button class="btn" data-s="0">Skip</button></div>`);
+  sheet(`<p class="say">"So, how did it run?"</p>${runButtons(true)}<div class="row"><button class="btn" data-s="0">Skip</button></div>`);
   layer.onpick = shut;
 }
 function rated(result) {
@@ -851,11 +811,9 @@ const ACT = {
   remove() { choose("Remove " + TITLE[D.current] + "?", build().ours ? "This deletes the unpacked game files. Your original zip isn't touched." : "This takes it off the list. The folder you picked isn't touched.", ["Remove", "Keep it"], i => { if (!i) { Native.remove(D.current); refresh(); } }); },
   track() { N.storage ? browse("", "audio") : Native.askStorage(); },
   news() { Native.newsFetch(); toast("Checking for news"); },
-  demo() { demo = Date.now(); if (!isDash) { dashHere = true; Native.music(D.audio === 0); } runDemo(); },
-  phone() { demo = 0; hudOff = true; renderDash.last = ""; if (!isDash && !running()) { dashHere = false; return render(); } renderDash(); },
   phoneGo() { Native.toMain("go"); },
   memo() { ask("Memo for " + TITLE[D.current], "Parts, gear ratios, who to race next.", D.memo[D.current] || "", "text", v => { D.memo[D.current] = v; save(); render(); }, true); },
-  closeDash() { demo = 0; if (isDash) Native.close(); else { endRun(); page = ""; dashHere = false; renderDash.last = ""; render(); } }
+  closeDash() { if (isDash) Native.close(); else { endRun(); page = ""; dashHere = false; renderDash.last = ""; render(); } }
 };
 function refresh() { N = JSON.parse(Native.state()); render(); }
 
@@ -866,7 +824,7 @@ document.addEventListener("click", e => {
   if (d.act !== "go" && d.act !== "audio" && d.audio === undefined) sfx(isDash || dashHere ? "beep" : d.tab || d.part ? "shift" : "pick"); // the others have their own
   if (d.run) return rated(d.run);
   if (d.s !== undefined && layer.contains(b)) return layer.onpick(d.s);
-  if (d.page) { still = null; page = d.page; pageAuto = false; hudOff = false; return renderDash(); }
+  if (d.page) { still = null; page = d.page; pageAuto = false; return renderDash(); }
   if (d.build) { D.current = d.build; save(); return render(); }
   if (d.tab) { tab = d.tab; return render(); }
   if (d.part) { part = d.part; $(".body").scrollTop = 0; return render(); }
@@ -895,6 +853,7 @@ function nav(dir) {
   const all = focusables(), cur = document.activeElement;
   if (!all.includes(cur)) { const first = $(".go") && all.includes($(".go")) ? $(".go") : all[0]; if (first) first.focus(); return; }
   const a = cur.getBoundingClientRect(), ax = (a.left + a.right) / 2, ay = (a.top + a.bottom) / 2;
+  const list = $(".body");
   let best = null, score = 1e9;
   for (const e of all) {
     if (e === cur) continue;
@@ -904,7 +863,8 @@ function nav(dir) {
     if (ahead < 4) continue;
     // Distance off to the side counts from the nearest edge, so wide rows are easy to land on.
     const side = v ? Math.max(0, r.left - a.right, a.left - r.right) : Math.max(0, r.top - a.bottom, a.top - r.bottom);
-    const cost = ahead + side * 4 + (v ? Math.abs(x - ax) : Math.abs(y - ay)) * .2;
+    // Up and down stay in the scrolling list until it ends, because the tabs can be nearer than a row that is scrolled away.
+    const cost = ahead + side * 4 + (v ? Math.abs(x - ax) : Math.abs(y - ay)) * .2 + (v && list && list.contains(cur) && !list.contains(e) ? 5000 : 0);
     if (cost < score) { score = cost; best = e; }
   }
   if (best) { sfx("move"); best.focus({ preventScroll: true }); best.scrollIntoView({ block: "nearest" }); }
@@ -934,7 +894,7 @@ window.onNative = (type, data) => {
   if (type === "sync") {
     const was = running();
     D = load(); N = JSON.parse(Native.state());
-    if (isDash && was !== running()) { page = ""; hudOff = false; demo = 0; }
+    if (isDash && was !== running()) { page = ""; }
     if (findTimer && !finding()) { findHush(); shut(); render(); return findStopped(); } // stopped on the phone
     if (!layer.classList.contains("open") || isDash) render();
     return;
@@ -948,7 +908,6 @@ window.onNative = (type, data) => {
   if (type === "mirrorError") { mirrorSync.on = false; const e = $("#mirror"); if (e) e.textContent = data; else toast(data); return; }
   if (type === "phoneClosed") { refresh(); return toast("Phone put away. Turn it on again under Setup"); }
   if (type === "cmd") { if (data === "go" && !layer.classList.contains("open")) go(); return; }
-  if (type === "car") { if (!isDash && !dashHere) return; demo = 0; live = data; liveAt = Date.now(); if (page === "run" && !hudOff) drawCluster(data); return; }
   if (type === "engine") {
     const bar = $(".bar.engine i", layer), was = N.engine.ready;
     N = JSON.parse(Native.state());
