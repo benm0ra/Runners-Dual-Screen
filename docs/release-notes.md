@@ -59,7 +59,6 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 - Setup repairs itself if it was cut off or ran out of space.
 
 ### Known limits
-- The car cluster is a preview only. Live speed and RPM need a game mod that isn't made yet.
 - The Extreme CPU mode and other options under More settings can crash the game. Start with Steady 30.
 
 ### Something broke?
