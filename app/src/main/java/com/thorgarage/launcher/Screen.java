@@ -693,14 +693,15 @@ public abstract class Screen extends androidx.appcompat.app.AppCompatActivity {
         }
 
         // ---- a part of the game's picture on the phone. See Mirror.
-        /** at is the place on this page in pixels, part the piece of the game's picture from 0 to 1. Both are x, y, width, height. */
+        /** at is the place on this page in pixels. part, if you chose one yourself, is a piece of the game's picture from 0 to 1. Both are x, y, width, height. */
         @JavascriptInterface public void mirror(String json) {
             try {
                 JSONObject o = new JSONObject(json);
-                org.json.JSONArray a = o.getJSONArray("at"), p = o.getJSONArray("part");
+                org.json.JSONArray a = o.getJSONArray("at"), p = o.optJSONArray("part");
+                final String which = o.optString("show");
                 final android.graphics.Rect at = new android.graphics.Rect(a.getInt(0), a.getInt(1), a.getInt(0) + a.getInt(2), a.getInt(1) + a.getInt(3));
-                final android.graphics.RectF part = new android.graphics.RectF((float) p.getDouble(0), (float) p.getDouble(1), (float) (p.getDouble(0) + p.getDouble(2)), (float) (p.getDouble(1) + p.getDouble(3)));
-                runOnUiThread(new Runnable() { public void run() { if (!playing || isDestroyed()) return; if (mirror == null) mirror = new Mirror(Screen.this); mirror.show(at, part); } });
+                final android.graphics.RectF part = p == null ? null : new android.graphics.RectF((float) p.getDouble(0), (float) p.getDouble(1), (float) (p.getDouble(0) + p.getDouble(2)), (float) (p.getDouble(1) + p.getDouble(3)));
+                runOnUiThread(new Runnable() { public void run() { if (!playing || isDestroyed()) return; if (mirror == null) mirror = new Mirror(Screen.this); mirror.show(at, part, which); } });
             } catch (JSONException ignored) {}
         }
         @JavascriptInterface public void mirrorOff() { runOnUiThread(new Runnable() { public void run() { if (mirror != null) mirror.hide(); } }); }

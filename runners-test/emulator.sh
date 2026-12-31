@@ -101,7 +101,7 @@ adb shell "grep -q alpha.exePath $X && ls $DATA/no_backup/saves/alpha/*save.zip 
 
 say "a part of the game on the phone"
 # Nothing draws in the game's window here, but its own background goes through the same copying.
-adb shell am force-stop $P; adb shell "sed 's#\(<string name=\"data\">{\)#\1\&quot;mirror\&quot;:true,\&quot;areas\&quot;:{\&quot;cluster\&quot;:[0.5,0.5,0.4,0.4]},#' $X > /data/local/tmp/g.xml && cat /data/local/tmp/g.xml > $X; grep -o 'mirror[^}]*}' $X | head -2"
+adb shell am force-stop $P; adb shell "sed 's#\(<string name=\"data\">{\)#\1\&quot;part\&quot;:[0.5,0.5,0.4,0.4],#' $X > /data/local/tmp/g.xml && cat /data/local/tmp/g.xml > $X; grep -o 'part[^]]*]' $X | head -2"
 adb logcat -c; adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity > /dev/null; sleep 12
 ui tap "skip|hide|later|got it" 3 > /dev/null; ui tap "launch private alpha" 10
 for i in $(seq 1 24); do sleep 1; adb shell "grep -h 'on the phone' /sdcard/RunnersDualScreen/logs/last-run.txt" | grep . && break; done

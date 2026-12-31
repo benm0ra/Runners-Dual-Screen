@@ -7,6 +7,11 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 2. If Winlator Ludashi is installed, uninstall it first, because both use the same app ID. That deletes its games and settings, so back up what you need.
 3. Install the APK, open it and follow the three steps. The first launch takes a few minutes to set up.
 
+### New in 1.13
+- **The game's map and gauges, big on the phone.** They show by themselves while you drive, with nothing to set up. The map is redrawn in the phone's style. Tap to see both, only the map or only the gauges. The phone no longer asks how the game is running. That moved to a page called Trouble. You can turn the map and gauges off in Setup.
+- **Crashes are easier to find.** The run log says when something crashed, and keeps the game's log from the run before.
+- **Fixed: a repair that was cut short,** for example by an empty battery, is now finished on the next launch.
+
 ### New in 1.12
 - **A likely fix for the crash while driving.** The game crashed twice on a real Thor, after 11 minutes and after one, both on Max FPS. The Extreme CPU mode turned off a protection that keeps the processor cores in step, and so did Fast, which four of the five old profiles used. Both new modes keep it on. With it on, the same game ran for over 17 minutes without a crash, about four of them driving and the rest parked on the road.
 - **Two modes instead of five profiles.** Steady 30 (540p sharpened, held at 30) and High FPS (480p sharpened, no cap). Resolution, frame cap and the FPS counter sit right below, and everything else is under More settings. Your own settings and saved tunes stay.

@@ -6,7 +6,7 @@ const KINDS = ["alpha", "prologue"], TITLE = { alpha: "Private Alpha", prologue:
 const isDash = location.hash === "#dash";
 let N = JSON.parse(Native.state());          // what the phone side knows
 let D = load();                               // what we remember
-let tab = "performance", dashHere = false, part = "", expOpen = false, demo = 0, live = null, liveAt = 0, page = "", hudOff = false, closeSheet = null, importing = null;
+let tab = "performance", dashHere = false, part = "", expOpen = false, demo = 0, live = null, liveAt = 0, page = "", pageAuto = false, hudOff = false, closeSheet = null, importing = null;
 
 function load() {
   let d = {};
@@ -170,7 +170,7 @@ const SETUP = {
       <div class="row"><button class="btn" data-save="backup">Back up now</button>${v.time ? `<button class="btn" data-save="restore">Restore it</button><button class="btn" data-save="export">Export it</button>` : ""}<button class="btn" data-save="import">Restore from a file</button></div></div>` + safeCard();
   },
   screens() {
-    return (N.displays > 1 ? sw("dash", "Phone on the other screen", "Launch, switch tunes, read news, see your run log and keep notes there.", D.dash && !N.phoneClosed) + sw("swap", "Swap screens", "Plays the game on the phone's screen and moves the phone to the main one.", D.swap) + sw("mirror", "Cluster and map on the phone", "Copies a part of the game's picture to the phone while you drive. It takes a little speed, so leave it off if the game struggles.", D.mirror === true) : "") +
+    return (N.displays > 1 ? sw("dash", "Phone on the other screen", "Launch, switch tunes, read news, see your run log and keep notes there.", D.dash && !N.phoneClosed) + sw("swap", "Swap screens", "Plays the game on the phone's screen and moves the phone to the main one.", D.swap) + sw("map", "Map and gauges on the phone", "Shows them big while you drive. Costs a little speed, so turn it off if the game struggles.", D.map !== false) : "") +
       `<div class="step"><h3>Menu sound</h3><p class="note">${N.track ? "The music is " + esc(N.track) + "." : "There's no music yet. Choose any song on your Thor."} It all stops when a game starts. Y on the controller switches too: once for no music, twice for silence, three times to bring it back.</p>
       <div class="seg" role="group" aria-label="Menu sound">${AUDIO.map(([l], i) => `<button data-audio="${i}" aria-pressed="${D.audio === i}">${l}</button>`).join("")}</div>
       <div class="row"><button class="btn" data-act="track">${N.track ? "Change track" : "Choose a track"}</button>${N.ownTrack && N.beat ? `<button class="btn" data-act="clearTrack">Use the built-in beat</button>` : ""}</div></div>`;
@@ -331,24 +331,23 @@ function batteryLeft(mins) {
 }
 const MARK = { good: "Ran well", slow: "Too slow", glitch: "Broken picture", crash: "Crashed" };
 const away = isDash ? `<button class="btn" data-act="closeDash">Put the phone away</button>` : "";
-/* Part of the game's own picture on the phone. Off until it's turned on in Setup, and only copied while this page is open. */
-const VIEWS = { cluster: "Cluster", map: "Map" };
+/* The game's own map and gauges on the phone. Only copied while this page is open, and never during a test. */
+const SHOW = ["both", "map", "gauges"];
 let still = null; // the still being cut: { src, box }
-const view = () => D.view === "map" ? "map" : "cluster", areaOf = () => (D.areas || {})[view()];
-const canMirror = () => isDash && D.mirror === true && running() && !D.run.auto && !finding();
+const shows = () => SHOW.includes(D.view) ? D.view : "both";
+const canMirror = () => isDash && D.map !== false && running() && !D.run.auto && !finding();
 function mirrorSync() {
-  const e = $("#mirror"), a = areaOf();
-  if (!e || !a || !canMirror() || layer.classList.contains("open")) { if (mirrorSync.on) Native.mirrorOff(); mirrorSync.on = false; return; }
+  const e = $("#mirror");
+  if (!e || !canMirror() || layer.classList.contains("open")) { if (mirrorSync.on) Native.mirrorOff(); mirrorSync.on = false; return; }
   const r = e.getBoundingClientRect(), k = devicePixelRatio;
   mirrorSync.on = true;
-  Native.mirror(JSON.stringify({ at: [r.left, r.top, r.width, r.height].map(v => Math.round(v * k)), part: a }));
+  Native.mirror(JSON.stringify({ at: [r.left, r.top, r.width, r.height].map(v => Math.round(v * k)), show: shows(), ...(D.part ? { part: D.part } : {}) }));
 }
 function livePage() {
-  const what = VIEWS[view()].toLowerCase();
-  if (still) return `<p>Drag a box around the ${what}.</p><div id="pick"><img src="${still.src}" alt="The game right now" draggable="false"><i></i></div><div class="picks"><button class="btn call" data-act="mirrorUse">Use this part</button><button class="btn" data-act="mirrorCancel">Cancel</button></div>`;
-  return `<div class="picks">${Object.keys(VIEWS).map(k => `<button class="btn" data-view="${k}" aria-pressed="${view() === k}">${VIEWS[k]}</button>`).join("")}</div>` +
-    (areaOf() ? `<div id="mirror"></div><button class="btn" data-act="mirrorPick">Choose another part</button>`
-      : `<p class="say">"What's it say?"</p><p>Drive until you see the ${what} in the game. Then press the button and drag a box around it. You only do this once.</p><button class="btn call" data-act="mirrorPick">Choose the ${what}</button>`);
+  if (still) return `<p>Drag a box around what you want to see.</p><div id="pick"><img src="${still.src}" alt="The game right now" draggable="false"><i></i></div><div class="picks"><button class="btn call" data-act="mirrorUse">Use this part</button><button class="btn" data-act="mirrorCancel">Cancel</button></div>`;
+  const b = N.battery, mins = Math.max(0, Math.floor((Date.now() - D.run.at) / 60000)), left = batteryLeft(mins);
+  return `<button id="mirror" data-act="mirrorNext" aria-label="The game's map and gauges. Tap to change what's shown"></button>
+    <p class="trip"><span>${mm(mins)}</span><span class="${b.temp >= 43 ? "hot" : ""}">${b.temp.toFixed(0)}°C${b.temp >= 43 ? ", fan up" : ""}</span><span>${left || (b.charging ? "charging" : b.level + "%")}</span></p>`;
 }
 document.addEventListener("pointerdown", e => {
   const p = e.target.closest && e.target.closest("#pick");
@@ -380,13 +379,12 @@ const PHONE = {
       const l = D.log[0];
       return `<h1>Parked</h1><div class="gauges"><div><b>${b.level}%</b><span>${b.charging ? "Charging" : "Battery"}</span></div><div><b>${b.temp.toFixed(0)}°C</b><span>Battery heat</span></div></div>
         ${l ? `<div class="entry"><b>Last run: ${TITLE[l.k]}, ${mm(l.mins)}</b><span>${MARK[l.res] || "Not rated"}, ${Math.round(l.hot)}°C peak</span></div>` : `<p>Start a game and this turns into its timer.</p>`}
-        <div class="entry"><p>The car cluster needs a game mod that isn't made yet.</p></div><button class="btn" data-act="demo">Preview the cluster</button>${away}`;
+        <div class="entry"><p>${D.map === false ? "Turn on Map and gauges in Setup to see them here while you drive." : "The game's map and gauges show here while you drive."}</p></div>${away}`;
     }
     if (D.run.auto) return testPage();
-    const mins = Math.max(0, Math.floor((Date.now() - D.run.at) / 60000)), left = batteryLeft(mins);
-    return `<h1>${TITLE[D.run.kind]}</h1><p>${esc(summary(D.run.settings || tune()))}</p>${D.find && D.find.got && !D.find.told ? `<p class="hot">These settings work, so they're saved.</p>` : ""}
-      <div class="gauges"><div><b>${mm(mins)}</b><span>This run</span></div><div><b>${b.temp.toFixed(0)}°C</b><span>${b.temp >= 43 ? "Running hot, turn up the fan" : "Battery heat"}</span></div></div>
-      ${left ? `<p>Battery ${left}.</p>` : ""}<p class="say">"How's it running?"</p>${runButtons()}${away}`;
+    return `<h1>Trouble?</h1><p>${esc(TITLE[D.run.kind] + ", " + summary(D.run.settings || tune()))}</p>${D.find && D.find.got && !D.find.told ? `<p class="hot">These settings work, so they're saved.</p>` : ""}
+      <p>Say what's wrong and get a setting that may fix it.</p>${runButtons()}
+      ${isDash ? `<button class="btn" data-act="mirrorPick">${D.part ? "Show the map and gauges again" : "Show another part of the game"}</button>` : ""}${away}`;
   },
   log() {
     return `<h1>Runs</h1>` + (D.log.length ? D.log.map(l => `<div class="entry"><b>${TITLE[l.k]}, ${mm(l.mins)}</b><span>${esc(day(l.at))}. ${esc(l.tune)}. ${MARK[l.res] || "Not rated"}${l.used > 0 ? ", used " + l.used + "% battery" : ""}, ${Math.round(l.hot)}°C peak</span></div>`).join("") : `<p>Every race gets logged here with its tune, time, heat and battery use, so you can see which tune ran best.</p>${isDash && Native.hasMain() && !running() ? `<button class="btn call" data-act="phoneGo">${goLabel()}</button>` : ""}`);
@@ -397,12 +395,12 @@ function renderDash() {
   if (demo || (live && Date.now() - liveAt < 3000 && page === "run" && !hudOff)) return;
   if (still && page === "live" && $("#pick")) return; // don't redraw under a finger
   D = load();
-  if (page === "live" && !canMirror()) page = "run";
-  if (!PHONE[page]) page = running() ? (canMirror() && areaOf() ? "live" : "run") : "home";
+  if (page === "live" && !canMirror()) { page = "run"; pageAuto = true; }
+  if (!PHONE[page] || pageAuto) { page = running() ? (canMirror() ? "live" : "run") : page === "run" && pageAuto ? "run" : "home"; pageAuto = true; }
   if (running() && (N.battery.temp > D.run.hot || Date.now() - (D.run.seen || 0) > 60000)) { D.run.hot = Math.max(D.run.hot, N.battery.temp); D.run.seen = Date.now(); save(); }
   const b = N.battery, html = `<div class="phone"><div class="pbar"><i class="sig"><u></u><u></u><u></u><u></u></i><span>${clock()}</span><span>${b.level}%${b.charging ? " +" : ""}</span></div>
     <div class="lcd">${PHONE[page]()}</div>
-    <div class="keys">${[["home", "Home"], ["run", "Run"], ...(canMirror() ? [["live", "Live"]] : []), ["log", "Log"], ["memo", "Memo"]].map(([k, l]) => `<button data-page="${k}" aria-pressed="${page === k}">${l}</button>`).join("")}${isDash ? "" : `<button data-act="closeDash">Back</button>`}</div></div>`;
+    <div class="keys">${(canMirror() ? [["live", "Drive"], ["memo", "Memo"], ["run", "Trouble"]] : [["home", "Home"], ["run", "Run"], ["log", "Log"], ["memo", "Memo"]]).map(([k, l]) => `<button data-page="${k}" aria-pressed="${page === k}">${l}</button>`).join("")}${isDash ? "" : `<button data-act="closeDash">Back</button>`}</div></div>`;
   app.className = "dash";
   if (html !== renderDash.last || !$(".phone")) {
     const f = focusKey(), y = $(".lcd") && renderDash.page === page ? $(".lcd").scrollTop : 0;
@@ -750,11 +748,15 @@ function report() { try { Native.copy(reportText()); toast("Report copied"); } c
 
 const changed = () => { D.memory[D.current].last = null; save(); tidyVideos(); render(); };
 const ACT = {
-  mirrorPick() { Native.mirrorOff(); mirrorSync.on = false; Native.mirrorShot(); },
+  mirrorNext() { D.view = SHOW[(SHOW.indexOf(shows()) + 1) % 3]; save(); mirrorSync(); },
+  mirrorPick() {
+    if (D.part) { delete D.part; save(); page = "live"; return renderDash(); }
+    page = "live"; mirrorSync.on = false; Native.mirrorOff(); Native.mirrorShot();
+  },
   mirrorUse() {
     const b = still && still.box;
     if (!b || b[2] < .03 || b[3] < .03) return toast("Drag a box first");
-    D.areas = Object.assign({}, D.areas, { [view()]: b.map(v => +v.toFixed(4)) });
+    D.part = b.map(v => +v.toFixed(4));
     still = null; $("#pick").remove(); save(); renderDash();
   },
   mirrorCancel() { still = null; $("#pick").remove(); renderDash(); },
@@ -864,8 +866,7 @@ document.addEventListener("click", e => {
   if (d.act !== "go" && d.act !== "audio" && d.audio === undefined) sfx(isDash || dashHere ? "beep" : d.tab || d.part ? "shift" : "pick"); // the others have their own
   if (d.run) return rated(d.run);
   if (d.s !== undefined && layer.contains(b)) return layer.onpick(d.s);
-  if (d.view) { D.view = d.view; save(); return renderDash(); }
-  if (d.page) { still = null; page = d.page; hudOff = false; return renderDash(); }
+  if (d.page) { still = null; page = d.page; pageAuto = false; hudOff = false; return renderDash(); }
   if (d.build) { D.current = d.build; save(); return render(); }
   if (d.tab) { tab = d.tab; return render(); }
   if (d.part) { part = d.part; $(".body").scrollTop = 0; return render(); }
@@ -878,7 +879,7 @@ document.addEventListener("click", e => {
   if (d.key) { tune()[d.key] = d.key === "fps" ? +d.val : d.val; return changed(); }
   if (d.audio) return audioTo(+d.audio);
   if (d.sw === "dash") { D.dash = !(D.dash && !N.phoneClosed); save(); Native.companion(D.dash, true); N.phoneClosed = false; return render(); }
-  if (d.sw === "mirror") { D.mirror = !D.mirror; save(); render(); return D.mirror ? toast("Look for Live on the phone while you play") : undefined; }
+  if (d.sw === "map") { D.map = D.map === false; save(); return render(); }
   if (d.sw === "swap") { D.swap = !D.swap; save(); return render(); }
   if (d.sw) { tune()[d.sw] = !tune()[d.sw]; return changed(); }
   if (d.post) return Native.newsOpen(posts()[+d.post].url);

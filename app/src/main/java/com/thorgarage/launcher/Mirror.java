@@ -17,13 +17,13 @@ import java.io.ByteArrayOutputStream;
 import java.lang.ref.WeakReference;
 
 /**
- * Shows a part of the game's picture, like its cluster or map, on the phone. It copies finished frames from the game's own
- * surface, so the game doesn't know. Nothing runs while it's hidden, and it copies a small picture 15 times a second,
- * because every copy takes a little time from the graphics chip.
+ * Shows the game's own map and gauges on the phone. It copies finished frames from the game's surface, so the game doesn't
+ * know. Nothing runs while it's hidden, and it copies one small strip 15 times a second, because every copy takes a little
+ * time from the graphics chip. The map is redrawn in the phone's own style.
  */
 public final class Mirror {
     private static final long EVERY = 66;
-    private static final int LONG_SIDE = 640;
+    private static final int LONG_SIDE = 640, STRIP = 960;
     private static WeakReference<SurfaceView> source = new WeakReference<>(null);
 
     private final Activity on;
@@ -32,7 +32,16 @@ public final class Mirror {
     private Handler work;
     private volatile SurfaceView view;
     private volatile int round;
+    /** Where Night-Runners draws its map and gauges, from 0 to 1, measured on real pictures of the game. */
+    static final RectF MAP = new RectF(.036f, .463f, .180f, .720f), GAUGES = new RectF(.793f, .546f, .977f, .886f);
+    /** The game's arrow sits here on the map, and only while you drive. */
+    private static final RectF ARROW = new RectF(.095f, .590f, .121f, .660f);
+    static final int LCD = 0xffb7b1ea, INK = 0xff17123c, RED = 0xffd01040;
+
     private RectF area;
+    private RectF[] parts;
+    private boolean own, driving, plain;
+    private long seenAt;
     private String shown = "";
     private Bitmap picture;
     private int fails, copies;
@@ -48,14 +57,22 @@ public final class Mirror {
         return new Rect(l, t, Math.max(l + 2, Math.min(w, Math.round(a.right * w))), Math.max(t + 2, Math.min(h, Math.round(a.bottom * h))));
     }
 
-    /** Where on the phone, in pixels, and which part of the game, from 0 to 1. On the UI thread. */
-    void show(Rect at, RectF part) {
-        String now = at + " " + part;
+    /**
+     * Where on the phone, in pixels, and which parts of the game, from 0 to 1, side by side. With none, it's the map and the
+     * gauges, or only one of them. On the UI thread.
+     */
+    void show(Rect at, RectF chosen, String which) {
+        String now = at + " " + chosen + which;
         if (now.equals(shown)) return;
         hide();
         if (at.width() < 20 || at.height() < 20) return;
         shown = now;
-        area = part;
+        own = chosen == null;
+        parts = !own ? new RectF[] {chosen} : which.equals("map") ? new RectF[] {MAP} : which.equals("gauges") ? new RectF[] {GAUGES} : new RectF[] {MAP, GAUGES};
+        area = new RectF(own ? MAP : chosen); // the map is always in it, because its arrow says whether you're driving
+        for (RectF p : parts) area.union(p);
+        driving = plain = false;
+        seenAt = 0;
         if (thread == null) { thread = new HandlerThread("Mirror", android.os.Process.THREAD_PRIORITY_BACKGROUND); thread.start(); work = new Handler(thread.getLooper()); }
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(at.width(), at.height(), Gravity.TOP | Gravity.LEFT);
         p.leftMargin = at.left;
@@ -89,15 +106,15 @@ public final class Mirror {
         final long began = android.os.SystemClock.elapsedRealtime();
         try {
             Rect size = from.getHolder().getSurfaceFrame(), part = part(area, size.width(), size.height());
-            float k = Math.min(1f, LONG_SIDE / (float) Math.max(part.width(), part.height()));
+            float k = Math.min(1f, STRIP / (float) Math.max(part.width(), part.height()));
             int w = Math.max(2, Math.round(part.width() * k)), h = Math.max(2, Math.round(part.height() * k));
             if (picture == null || picture.getWidth() != w || picture.getHeight() != h) picture = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             PixelCopy.request(s, part, picture, result -> {
                 if (mine != round) return;
                 long took = android.os.SystemClock.elapsedRealtime() - began;
-                if (result == PixelCopy.SUCCESS) { fails = 0; spent += took; if (++copies == 1) RunLog.note("Picture on the phone works: " + part.width() + "x" + part.height() + ", first copy " + took + " ms"); draw(to); }
+                if (result == PixelCopy.SUCCESS) { fails = 0; spent += took; if (++copies == 1) RunLog.note("Picture on the phone works: " + part.width() + "x" + part.height() + ", first copy " + took + " ms"); if (own) look(); draw(to); }
                 else if (++fails == 30) failed(mine, result);
-                work.postDelayed(() -> next(mine), Math.max(10, (fails > 0 ? 300 : EVERY) - took));
+                work.postDelayed(() -> next(mine), Math.max(10, (fails > 0 || own && !driving ? 300 : EVERY) - took));
             }, work);
         } catch (IllegalArgumentException | IllegalStateException e) { // the surface went away in between
             if (++fails == 30) failed(mine, -1);
@@ -110,17 +127,93 @@ public final class Mirror {
         ui.post(() -> { if (mine == round) { hide(); ((Screen) on).send("mirrorError", "The game's picture can't be copied here. It may work with a different graphics driver."); } });
     }
 
+    /** A part of the game as a place in the copied picture. */
+    private Rect in(RectF p) {
+        float w = picture.getWidth() / area.width(), h = picture.getHeight() / area.height();
+        return part(new RectF((p.left - area.left) * w / picture.getWidth(), (p.top - area.top) * h / picture.getHeight(), (p.right - area.left) * w / picture.getWidth(), (p.bottom - area.top) * h / picture.getHeight()), picture.getWidth(), picture.getHeight());
+    }
+
+    /** Is the map there, and is it dark enough behind it to tell the roads from the scenery? */
+    private void look() {
+        Rect r = in(ARROW);
+        int[] px = new int[r.width() * r.height()];
+        picture.getPixels(px, 0, r.width(), r.left, r.top, r.width(), r.height());
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (isArrow(px)) seenAt = now;
+        driving = seenAt > 0 && now - seenAt < 1500; // a shake of the picture doesn't count as stopping
+        if (!driving) return;
+        r = in(MAP);
+        int ink = 0, all = 0;
+        for (int y = r.top; y < r.bottom; y += 5) for (int x = r.left; x < r.right; x += 5) { all++; if ((picture.getPixel(x, y) & 255) > 115) ink++; }
+        plain = tooBright(ink / (float) Math.max(1, all), plain);
+    }
+
+    /** Between 4 and 25 in 100 are the arrow's orange. An orange picture without a map has far more. */
+    static boolean isArrow(int[] px) {
+        int n = 0;
+        for (int c : px) { int r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255; if (r > 110 && r - b > 70 && g > r * .5f && g < r * .8f) n++; }
+        return n > px.length * .04f && n < px.length * .25f;
+    }
+
+    /** On real pictures, roads and signs cover 1 to 5% of the map. A lit wall behind it makes that 32%. */
+    static boolean tooBright(float share, boolean before) { return share > (before ? .10f : .16f); }
+
+    private final Paint smooth = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG), roads = new Paint(Paint.FILTER_BITMAP_FLAG), pen = new Paint(Paint.ANTI_ALIAS_FLAG), tint = new Paint();
+    {
+        // Roads and signs are grey, and the world behind them is mostly orange or dark. So blue alone tells them apart: more blue, more ink.
+        float k = -5.2f, t = 255 + 88 * 5.2f;
+        roads.setColorFilter(new ColorMatrixColorFilter(new ColorMatrix(new float[] {0, 0, k, 0, t, 0, 0, k, 0, t, 0, 0, k, 0, t, 0, 0, 0, 1, 0})));
+        tint.setColor(LCD);
+        tint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.MULTIPLY));
+        pen.setTypeface(Typeface.MONOSPACE);
+        pen.setTextAlign(Paint.Align.CENTER);
+    }
+
     private void draw(SurfaceView to) {
         picture.setPixel(0, 0, picture.getPixel(0, 0)); // tells Android that the pixels changed
         Canvas c = null;
         try {
             c = to.getHolder().getSurface().lockHardwareCanvas();
-            float k = Math.min(c.getWidth() / (float) picture.getWidth(), c.getHeight() / (float) picture.getHeight());
-            float w = picture.getWidth() * k, h = picture.getHeight() * k, l = (c.getWidth() - w) / 2, t = (c.getHeight() - h) / 2;
-            c.drawColor(Color.BLACK);
-            c.drawBitmap(picture, null, new RectF(l, t, l + w, t + h), new Paint(Paint.FILTER_BITMAP_FLAG));
+            int W = c.getWidth(), H = c.getHeight(), n = parts.length;
+            c.drawColor(LCD);
+            if (own && !driving) {
+                pen.setColor(INK); pen.setStyle(Paint.Style.FILL); pen.setTextSize(H * .07f);
+                c.drawText("Map and gauges", W / 2f, H * .47f, pen);
+                c.drawText("show while you drive", W / 2f, H * .57f, pen);
+                return;
+            }
+            boolean across = W >= H;
+            for (int i = 0; i < n; i++) {
+                float cw = across ? W / (float) n : W, ch = across ? H : H / (float) n, cx = across ? cw * (i + .5f) : W / 2f, cy = across ? H / 2f : ch * (i + .5f);
+                Rect src = in(parts[i]);
+                float k = Math.min(cw / src.width(), ch / src.height()) * .97f, w = src.width() * k / 2, h = src.height() * k / 2;
+                RectF dst = new RectF(cx - w, cy - h, cx + w, cy + h);
+                if (parts[i] == MAP) map(c, src, dst); else c.drawBitmap(picture, src, dst, smooth);
+            }
         } catch (IllegalArgumentException | IllegalStateException ignored) { // the phone page closed
         } finally { if (c != null) try { to.getHolder().getSurface().unlockCanvasAndPost(c); } catch (RuntimeException ignored) {} }
+    }
+
+    private void map(Canvas c, Rect src, RectF d) {
+        float cx = d.centerX(), cy = d.centerY(), r = Math.min(d.width(), d.height()) / 2 * .98f, s = d.width();
+        Path p = new Path();
+        p.addCircle(cx, cy, r, Path.Direction.CW);
+        c.save();
+        c.clipPath(p);
+        c.drawBitmap(picture, src, d, plain ? smooth : roads);
+        if (!plain) c.drawRect(d, tint);
+        c.restore();
+        pen.setColor(INK); pen.setStyle(Paint.Style.STROKE); pen.setStrokeWidth(s * .011f);
+        c.drawCircle(cx, cy, r, pen);
+        if (plain) return; // the game's own arrow is in the picture
+        p.rewind();
+        p.moveTo(d.left + s * .5f, d.top + d.height() * .555f);
+        p.lineTo(d.left + s * .445f, d.top + d.height() * .685f);
+        p.lineTo(d.left + s * .5f, d.top + d.height() * .655f);
+        p.lineTo(d.left + s * .555f, d.top + d.height() * .685f);
+        p.close();
+        pen.setColor(RED); pen.setStyle(Paint.Style.FILL);
+        c.drawPath(p, pen);
     }
 
     /** One still of the whole screen, to choose a part of. */
