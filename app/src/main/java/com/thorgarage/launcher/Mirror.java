@@ -24,7 +24,7 @@ import java.lang.ref.WeakReference;
 public final class Mirror {
     private static final long EVERY = 66;
     private static final int LONG_SIDE = 640, STRIP = 960;
-    private static WeakReference<SurfaceView> source = new WeakReference<>(null);
+    private static volatile WeakReference<SurfaceView> source = new WeakReference<>(null);
 
     private final Activity on;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -108,6 +108,10 @@ public final class Mirror {
         final SurfaceView from = source.get(), to = view;
         final Surface s = from == null ? null : from.getHolder().getSurface();
         if (s == null || !s.isValid() || to == null || !to.getHolder().getSurface().isValid()) { work.postDelayed(() -> next(mine, job), 300); return; }
+        if (from.getWidth() < 2 || from.getHeight() < 2) {
+            work.postDelayed(() -> next(mine, job), 300);
+            return;
+        }
         final long began = android.os.SystemClock.elapsedRealtime();
         try {
             Rect size = from.getHolder().getSurfaceFrame(), part = part(job.own ? game(job.area, size.width(), size.height()) : job.area, size.width(), size.height());
@@ -120,7 +124,11 @@ public final class Mirror {
                 long took = android.os.SystemClock.elapsedRealtime() - began;
                 if (result == PixelCopy.SUCCESS) { fails = 0; spent += took; if (++copies == 1) RunLog.note("Picture on the phone works: " + part.width() + "x" + part.height() + ", first copy " + took + " ms"); if (job.own) look(job); draw(to, job); }
                 else if (++fails == 30) failed(mine, result);
-                work.postDelayed(() -> next(mine, job), Math.max(10, (fails > 0 || job.own && !job.driving ? 300 : EVERY) - took));
+                // Include analysis and drawing in the budget. Leave the renderer
+                // breathing room when a copy is slow instead of polling again in 10 ms.
+                long elapsed = android.os.SystemClock.elapsedRealtime() - began;
+                long delay = fails > 0 || job.own && !job.driving ? 300 : EVERY;
+                work.postDelayed(() -> next(mine, job), Math.max(Math.min(elapsed, 100), delay - elapsed));
             }, work);
         } catch (IllegalArgumentException | IllegalStateException e) { // the surface went away in between
             if (++fails == 30) failed(mine, -1);

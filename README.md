@@ -11,8 +11,10 @@ A launcher for playing Night-Runners (Prologue and Private Alpha) on the AYN Tho
 **Alpha.** It plays on a real Thor Max at a steady 30 FPS. Expect rough edges.
 
 1. Download `Runners-Dual-Screen.apk` from [Releases](https://github.com/benm0ra/runners-dual-screen/releases).
-2. If Winlator Ludashi is installed, uninstall it first, because both use the same app ID. That deletes its games and settings, so back up what you need.
+2. Updating Runners 1.13? Install over it to keep your saves. This build uses `com.winlator.cmod`, the same ID as Winlator Ludashi. If you have Ludashi, keep it installed until you have exported and verified your data. The separate `com.thorgarage.runners` test builds use their own container and do not update this version.
 3. Install the APK, open it and follow the three steps.
+
+Start with **Steady 30** for sharpened 540p, or select **High FPS** for uncapped 480p. Both start with the intermediate CPU preset and frame generation off. For a sharper picture, run Auto Tune at 30 FPS on the same route. A short test cannot guarantee long-session stability.
 
 Something broke? In the app, open Setup, Help, Copy report, and paste it into a [new issue](https://github.com/benm0ra/runners-dual-screen/issues/new).
 

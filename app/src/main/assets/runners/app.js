@@ -64,7 +64,7 @@ const audioButton = () => `<button class="mute" data-act="audio" aria-label="Sou
 function sign() {
   const bay = k => {
     const b = build(k), sel = D.current === k;
-    const sub = !b.path ? "Not imported yet" : !b.ok && N.storage ? "Files missing" : N.itch[k].update ? "Update ready" : sel ? summary(tune()) : "Parked";
+    const sub = !b.path ? "Not imported yet" : !b.ok && N.storage ? "Files missing" : N.itch[k].update ? "Update ready" : sel ? summary(tune()) : "Ready";
     return `<button class="bay ${sel ? "sel" : ""}" data-build="${k}" aria-pressed="${sel}"><b>${TITLE[k]}</b><span>${esc(sub)}</span></button>`;
   };
   const ready = build().path && build().ok;
@@ -78,15 +78,15 @@ const LINKS = [["discord", "Discord"], ["patreon", "Patreon"], ["steam", "Steam"
 const posts = () => { try { return JSON.parse(Native.news()); } catch (e) { return []; } };
 const day = d => { const t = new Date(d); return isNaN(t) ? "" : t.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); };
 /* Until a build is in, the first tab walks through getting one instead of offering tunes for nothing. */
-const firstRun = () => !KINDS.some(k => build(k).path);
+const firstRun = () => !N.storage || !build().path || !build().ok;
 function steps() {
   const i = N.itch[D.current], at = N.storage ? 1 : 0;
   const step = (n, title, text, buttons) => `<li class="${n < at ? "done" : n === at ? "now" : ""}"${n === at ? ` aria-current="step"` : ""}><i aria-hidden="true">${n + 1}</i><div><h3>${title}${n < at ? " <small>Done</small>" : ""}</h3>${n < at ? "" : `<p class="note">${text}</p>`}${n === at ? `<div class="row">${buttons}</div>` : ""}</div></li>`;
   return `<ol class="steps">` +
-    step(0, "Allow file access", "The app needs it to read your game files.", `<button class="btn main" data-act="storage">Allow file access</button>`) +
-    step(1, "Bring in " + TITLE[D.current], N.itch.user ? esc(itchLine()) || "Your itch.io account is connected." : "Connect itch.io to download it here, or pick the zip or folder you already have.",
+    step(0, "Allow file access", "Select Runners Dual Screen and allow access to game files.", `<button class="btn main" data-act="storage">Allow file access</button>`) +
+    step(1, "Bring in " + TITLE[D.current], N.itch.user ? esc(itchLine()) || "Your itch.io account is connected." : "Choose a ZIP or game folder, or download from itch.io.",
       (i.available ? `<button class="btn main" data-act="download">Download ${TITLE[D.current]}</button>` : N.itch.user ? "" : `<button class="btn main" data-act="connect">Connect itch.io</button>`) + `<button class="btn" data-act="files">Use my own files</button>`) +
-    step(2, "Race", N.engine.ready ? "The car lights up when the game is ready to launch." : "The app is still setting itself up. You can bring in the game meanwhile.") + `</ol>`;
+    step(2, "Race", N.engine.ready ? "Select Launch after import." : "Engine setup is running. You can import now.") + `</ol>`;
 }
 /* What a mode sets by itself, and fixes that Help hands out. A switch only shows here once it isn't what the mode chose, so it can be put back. */
 const FIXES = [["sharpen", "Sharpen", ""], ["bigCores", "Fast cores only", ""], ["lowLatency", "Quicker controls", ""], ["fastMemory", "Fast graphics memory", "Turn it off if you see flickering."], ["threads", "Draw with more cores", ""],
@@ -110,7 +110,7 @@ const PAGES = {
       seg("resolution", "Resolution", "Lower is faster.", [["854x480", "480p"], ["960x540", "540p"], ["1280x720", "720p"], ["1920x1080", "1080p"]]) +
       seg("fps", "Frame cap", "", [[30, "30"], [40, "40"], [60, "60"], [0, "Off"]]) +
       sw("hud", "FPS counter", "", s.hud) +
-      `<p class="note tip">Lowering the graphics in the game's own settings helps speed most.</p>` + autoPanel() +
+      autoPanel() +
       `<button class="fold" data-act="experimental" aria-expanded="${expOpen}"><span><b>More settings</b></span><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 8L12 17L20 8" fill="none" stroke="currentColor" stroke-width="3"/></svg></button>` + (expOpen ? more(s, now, good) : "");
   },
   news() {
@@ -453,16 +453,12 @@ function go(test) {
   if (Date.now() - go.at < 2000) return; // a second press while it starts
   if (test !== "find" && D.find && D.find.on) { D.find.on = false; save(); } // launching by hand ends a search
   if (N.busy) return progress();
+  if (!N.storage || !build().path || !build().ok) return startImport();
   if (!N.engine.ready) return engineSheet();
-  if (!build().path || !build().ok) return startImport();
+  if (test === "auto" && (!D.auto || D.auto.done || D.auto.kind !== D.current || !D.auto.trying)) return render();
   go.at = Date.now();
   sfx("launch");
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return start(test);
-  const c = $("#card"), lines = ["Don't lift.", "No traffic tonight.", "One more run.", "Lights off."];
-  c.textContent = lines[Math.floor(Math.random() * lines.length)];
-  c.className = "on";
-  setTimeout(() => start(test), 650);
-  setTimeout(() => { c.className = ""; }, 1500);
+  start(test);
 }
 function start(test) {
   if (test === "find") { D = load(); if (!finding()) return render(); D.current = D.find.kind; }
@@ -585,7 +581,7 @@ function startFailed() {
 const speedOf = r => r.crashed ? "crashed" : Math.round(r.fps) + " FPS, dips to " + r.low;
 function autoPanel() {
   const a = D.auto && D.auto.kind === D.current ? D.auto : null;
-  if (!a) return `<div class="step"><h3>Auto Tune</h3><p class="note">Drive a few short tests and the app finds the best settings for you. Each test changes one thing, measures a minute of driving, and keeps only what helps.</p><div class="row"><button class="btn main" data-act="autoStart">Start Auto Tune</button></div></div>`;
+  if (!a) return `<div class="step"><h3>Auto Tune</h3><p class="note">Drive the same route for 60 seconds per test. Keep the best measured settings.</p><div class="row"><button class="btn main" data-act="autoStart">Start Auto Tune</button></div></div>`;
   const list = a.runs.length ? `<ol class="tests">${a.runs.map(r => `<li class="${r.kept ? "" : "out"}"><b>${esc(r.text)}</b><span>${speedOf(r)}${r.kept ? "" : ". Undone"}</span></li>`).join("")}</ol>` : "";
   if (a.done) return `<div class="step"><h3>Auto Tune <small>Done</small></h3><p class="note">${autoVerdict(a)}</p>${list}<div class="row"><button class="btn" data-act="autoStart">Run it again</button></div></div>`;
   return `<div class="step"><h3>Auto Tune <small>Test ${a.runs.length + 1}, aiming for ${a.target} FPS</small></h3><p class="note">Next: ${esc(a.trying.text)}. Drive the same road each time, so the tests compare fairly.</p>${list}<div class="row"><button class="btn main" data-act="autoGo">Launch test ${a.runs.length + 1}</button><button class="btn" data-act="autoStop">Stop</button></div></div>`;
@@ -600,14 +596,14 @@ function testPage() {
   const s = JSON.parse(Native.sample() || "{}"), a = D.auto || {}, head = `<h1>Test ${(a.runs || []).length + 1}</h1><p>${esc((a.trying || {}).text)}</p>`;
   if (s.state === "done") return head + `<div class="gauges"><div><b>${Math.round(s.fps)}</b><span>FPS average</span></div><div><b>${s.low}</b><span>Dips to</span></div></div><p>Save in the game if you need to. Quitting loses anything it hasn't saved.</p><button class="btn call" data-act="quitGame">Quit and continue</button>`;
   if (s.state === "measuring") return head + `<div class="gauges"><div><b>${s.now}</b><span>FPS now</span></div><div><b>${s.left}</b><span>Seconds left</span></div></div><p class="say">"Keep your foot in it."</p><p>A loading screen starts the minute again.</p>`;
-  if (s.state === "settling") return head + `<p class="say">"Here we go."</p><p>Keep driving. Measuring starts in a few seconds.</p>`;
+  if (s.state === "settling") return head + `<p>Keep driving. Measurement starts shortly.</p>`;
   return head + (s.state === "ready" ? `<p>Get on the road first. Then tap Start and drive for a minute.</p><button class="btn call" data-act="sampleStart">Start measuring</button>` : `<p>Waiting for the game to load.</p>`) + `<button class="btn" data-act="quitGame">Quit the game</button>`;
 }
 /* Back from a test. */
 function autoReturn() {
   const a = D.auto, r = D.run;
   r.asked = true;
-  if (!a || a.done || a.id !== r.auto) return save();
+  if (!a || !a.trying || a.done || a.kind !== r.kind || a.id !== r.auto) return save();
   const s = JSON.parse(Native.sample() || "{}"), text = a.trying.text;
   D.current = a.kind; tab = "performance";
   if (s.id === a.id && s.state === "done") { const kept = autoTake(a, s); return autoNextSheet(text, Math.round(s.fps) + " FPS on average, dipping to " + s.low + (a.runs.length < 2 ? ". The next tests are compared with this." : kept ? ". That helped, so it stays." : ". That didn't help, so it's undone.")); }
@@ -633,8 +629,9 @@ function autoFinish() {
   if (a.best) {
     const s = autoResult(a), set = Object.assign({}, s);
     delete set.extraArgs; delete set.hud;
-    D.tunes[a.kind] = s; D.good[a.kind] = Object.assign({}, s); D.memory[a.kind].last = null;
-    D.saved = D.saved.filter(p => p.name !== "Auto Tune" && !same(s, p.set)); D.saved.unshift({ name: "Auto Tune", set });
+    D.tunes[a.kind] = s; D.memory[a.kind].last = null; // keep the last confirmed stable tune until this one proves itself
+    D.saved = D.saved.filter(p => p.name !== "Auto Tune");
+    D.saved.unshift({ name: "Auto Tune", set });
   }
   save(); render();
   choose("Auto Tune is done", autoVerdict(a) + (a.best ? " It's in use now, and saved under Performance as Auto Tune." : ""), a.best ? ["Launch", "Close"] : ["Copy report", "Close"], i => { if (!i) a.best ? go() : report(); });
@@ -658,7 +655,7 @@ function askRun() {
   const kind = D.run ? D.run.kind : D.current;
   if (kind !== D.current) { D.current = kind; save(); }
   render();
-  sheet(`<p class="say">"So, how did it run?"</p>${runButtons(true)}<div class="row"><button class="btn" data-s="0">Skip</button></div>`);
+  sheet(`<h2>How did it run?</h2>${runButtons(true)}<div class="row"><button class="btn" data-s="0">Skip</button></div>`);
   layer.onpick = shut;
 }
 function rated(result) {
@@ -675,7 +672,7 @@ function rated(result) {
   const a = advise(result, s, m);
   save();
   if (!a) return choose(result === "slow" ? "That's every speed setting" : "Nothing left to try here", result === "slow" ? "Lower the graphics in the game's own menu next. A report helps with finding more." : "Copy a report and send it for help.", ["Copy report", "Close"], i => { if (!i) report(); });
-  choose(a.text, result === "slow" ? "This is the next best thing to try. If it causes problems, say so after the next run and it's undone." : "Try this, then launch again.", [isDash || dashHere ? "Use next time" : "Apply and launch", "Apply only", "Not now", "Find settings that work"].filter((l, i) => !((isDash || dashHere) && (i === 1 || i === 3) || i === 3 && result !== "crash")), i => {
+  choose(a.text, result === "slow" ? "If it crashes, report it after the run to undo this change." : "Try this, then launch again.", [isDash || dashHere ? "Use next time" : "Apply and launch", "Apply only", "Not now", "Find settings that work"].filter((l, i) => !((isDash || dashHere) && (i === 1 || i === 3) || i === 3 && result !== "crash")), i => {
     const dash = isDash || dashHere;
     if (i === 3) return ACT.find();
     if (i === (dash ? 1 : 2)) return;
@@ -739,7 +736,7 @@ const ACT = {
   },
   autoStart() {
     if (running() || N.playing) return toast("Quit the game first");
-    choose("What should it aim for?", "Each test takes about three minutes with loading, and most cars need three to six. Plug in if you can, because tests run without a cap.", ["Steady 30", "40", "60", "Cancel"], i => {
+    choose("What should it aim for?", "30 prioritizes stability. Higher targets can test faster CPU settings. Each run measures 60 seconds uncapped.", ["Steady 30", "40", "60", "Cancel"], i => {
       if (i > 2) return;
       D.auto = autoNew(D.current, tune(), [30, 40, 60][i], D.memory[D.current].bad);
       save(); render(); go("auto");
@@ -799,7 +796,7 @@ const ACT = {
   news() { Native.newsFetch(); toast("Checking for news"); },
   phoneGo() { Native.toMain("go"); },
   memo() { ask("Memo for " + TITLE[D.current], "Parts, gear ratios, who to race next.", D.memo[D.current] || "", "text", v => { D.memo[D.current] = v; save(); render(); }, true); },
-  closeDash() { if (isDash) Native.close(); else { endRun(); page = ""; dashHere = false; renderDash.last = ""; render(); } }
+  closeDash() { if (isDash) Native.close(); else { N = JSON.parse(Native.state()); if (!N.playing) endRun(); page = ""; dashHere = false; renderDash.last = ""; render(); } }
 };
 function refresh() { N = JSON.parse(Native.state()); render(); }
 
@@ -928,10 +925,10 @@ window.onNative = (type, data) => {
     if (!N.busy && $("#pw", layer)) shut();
     if (!isDash && Native.updateWaiting()) { render(); return updateInstall(); }
     if (!running() && !finding() && welcomeBack()) return;
-    if (!isDash && !dashHere) endRun();
+    if (!isDash && !dashHere && !N.playing) endRun();
     if (!isDash && D.dash && N.displays > 1) Native.companion(true, false); // it closes when you leave for another app
     render();
-    if (!isDash && !dashHere && D.run && !D.run.asked && (Date.now() - D.run.at > 8000 || /failed|stopped/.test(outcome().state)) && !layer.classList.contains("open")) askRun();
+    if (!isDash && !dashHere && !N.playing && D.run && !D.run.asked && (Date.now() - D.run.at > 8000 || /failed|stopped/.test(outcome().state)) && !layer.classList.contains("open")) askRun();
     else if (!isDash && finding()) setTimeout(() => { if (finding() && !findTimer && !outcome().live && !layer.classList.contains("open")) askRun(); }, 8000); // the game never opened
   }
 };

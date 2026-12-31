@@ -3,8 +3,8 @@ const DEFAULTS={driver:"turnip27.0.0",resolution:"960x540",fps:30,preset:"INTERM
 /* Measured on a real Thor Max: driving through town at 540p and 30 FPS keeps the graphics chip 85% busy at its top speed, so 720p can't hold 30
    unless the game's own graphics are lowered. Both keep the processor's memory order on. The graphics chip was the limit, and the bolder CPU modes crashed. */
 const PROFILES=[
- {name:"Steady 30",about:"540p sharpened, held at 30. Looks good, stays cool",set:{resolution:"960x540",sharpen:true,fps:30,preset:"INTERMEDIATE",bigCores:true,fastMemory:false,frameGen:false,lowLatency:false,threads:false}},
- {name:"High FPS",about:"480p sharpened, as fast as it goes",set:{resolution:"854x480",sharpen:true,fps:0,preset:"INTERMEDIATE",bigCores:true,fastMemory:false,frameGen:false,lowLatency:true,threads:false}}
+ {name:"Steady 30",about:"540p · Sharpened · 30 FPS cap",set:{resolution:"960x540",sharpen:true,fps:30,preset:"INTERMEDIATE",bigCores:true,fastMemory:false,frameGen:false,lowLatency:false,threads:false,steady:false}},
+ {name:"High FPS",about:"480p · Sharpened · Uncapped",set:{resolution:"854x480",sharpen:true,fps:0,preset:"INTERMEDIATE",bigCores:true,fastMemory:false,frameGen:false,lowLatency:true,threads:false,steady:false}}
 ];
 /* The five profiles up to 1.11: [resolution, fps, sharpen, frameGen, bigCores, lowLatency, the mode that takes over]. Anything else is your own, and Safe may be the only one that runs. */
 const OLD=[["960x540",30,true,false,false,false,0],["1280x720",30,false,false,true,false,0],["1280x720",30,false,true,true,true,0],["1280x720",0,false,false,true,true,1],["960x540",0,true,false,true,true,1]];
@@ -26,7 +26,7 @@ const SLOW=[
  ["cores",s=>!s.bigCores,{bigCores:true},"Use the fast cores only"],
  ["540",s=>lines(s)===720,{resolution:"960x540",sharpen:true},"Drop to 540p and sharpen the picture"],
  ["480",s=>lines(s)===540,{resolution:"854x480",sharpen:true},"Drop to 480p"],
- ["cpu",s=>/COMPAT|INTERM/.test(s.preset),{preset:"PERFORMANCE"},"Use the Fast CPU mode"],
+ ["cpu",s=>/COMPAT|INTERM/.test(s.preset),{preset:"PERFORMANCE"},"Try Fast CPU mode (may crash)"],
  ["mem",s=>!s.fastMemory&&isTurnip(s),{fastMemory:true},"Turn on fast graphics memory"],
  ["threads",s=>!s.threads,{threads:true},"Spread drawing over more cores (threaded rendering)"],
  ["extreme",s=>s.preset==="PERFORMANCE",{preset:"EXTREME"},"Use the Extreme CPU mode. It can crash after a while"],
@@ -57,7 +57,10 @@ function advise(result,s,memory){
  if((result==="crash"||result==="glitch")&&m.last&&m.last.before)
   return{undo:true,id:m.last.id,set:m.last.before,text:"Undo the last change, since it was fine before"};
  const list={slow:SLOW,crash:CRASH,glitch:GLITCH}[result]||[];
- for(const[id,when,set,text]of list)if(!bad.includes(id)&&when(s))return{id,set,text};
+ for(const[id,when,set,text]of list){
+  if(result==="slow" && s.fps===30 && ["cpu","mem","extreme","gen"].includes(id))continue;
+  if(!bad.includes(id)&&when(s))return{id,set,text};
+ }
  return null;
 }
 const pick=(s,keys)=>keys.reduce((o,k)=>(o[k]=s[k],o),{});
@@ -110,12 +113,17 @@ const RUNGS=["854x480","960x540","1280x720","1920x1080"];
 /* Extreme isn't here: its crashes take minutes to show, so a one-minute test would wrongly pick it. */
 const AUTO_ORDER={
  cpu:["cpu","cores","threads","720","540","mem","480"],     // the processor holds it back: the picture can stay
- gpu:["720","540","mem","cpu","cores","480","threads"],     // the graphics chip is flat out: draw fewer pixels
- any:["cpu","720","cores","540","mem","threads","480"]
+ gpu:["720","540","480","cores","threads"],     // the graphics chip is flat out: draw fewer pixels
+ any:["720","cores","540","480","threads"]
 };
-function autoNew(kind,tune,target,bad){return{kind,target,orig:Object.assign({},tune),best:null,bad:(bad||[]).slice(),tried:[],runs:[],done:false,trying:{id:"base",set:{},text:"Your tune as it is"}};}
+function autoNew(kind,tune,target,bad){
+ const base=Object.assign({},tune);
+ // A minute cannot establish long-term stability of the aggressive CPU modes.
+ if(base.preset==="EXTREME" || (target===30 && base.preset==="PERFORMANCE"))base.preset="INTERMEDIATE";
+ if(target===30)base.fastMemory=false;
+ return{kind,target,base,orig:Object.assign({},tune),best:null,bad:(bad||[]).slice(),tried:[],runs:[],done:false,trying:{id:"base",set:{},text:"Your tune as it is"}};}
 /* Tests run without a cap or made-up frames, so the numbers show what the Thor can really do. */
-const autoTune=a=>Object.assign({},a.best?a.best.set:a.orig,a.trying.set,{fps:0,frameGen:false,hud:true});
+const autoTune=a=>Object.assign({},a.best?a.best.set:a.base||a.orig,a.trying.set,{fps:0,frameGen:false,hud:true});
 const holds=(r,target)=>r.low>=target&&r.fps>=target*1.08;
 function autoNext(a){
  const s=Object.assign({},a.best.set,{frameGen:false}),used=id=>a.bad.includes(id)||a.tried.includes(id);
@@ -127,6 +135,7 @@ function autoNext(a){
    if(up&&a.best.low>=a.target*1.5&&!used("up"+up)&&!a.lowered)a.trying={id:"up"+up,up:true,set:{resolution:up,sharpen:false},text:"Raise the resolution to "+up.split("x")[1]+"p"};
   }else for(const id of AUTO_ORDER[a.best.gpu>=85?"gpu":a.best.gpu>=0?"cpu":"any"]){
    const step=SLOW.find(x=>x[0]===id);
+   if(a.target===30 && (id==="cpu"||id==="mem"))continue;
    if(!used(id)&&step[1](s)){a.trying={id,set:step[2],text:step[3]};break;}
   }
  }
@@ -135,10 +144,10 @@ function autoNext(a){
 /* r is {fps,low,gpu}. Returns whether the change was kept. */
 function autoTake(a,r){
  const t=a.trying,b=a.best;
- const kept=!b||(t.up?holds(r,a.target):r.fps>=b.fps*1.04&&r.low>=b.low*.95||r.low>=b.low*1.08&&r.fps>=b.fps*.98);
+ const kept=!b||holds(r,a.target)&&!holds(b,a.target)||(t.up?holds(r,a.target):r.fps>=b.fps*1.04&&r.low>=b.low*.95||r.low>=b.low*1.08&&r.fps>=b.fps*.98);
  a.runs.push({text:t.text,fps:r.fps,low:r.low,kept});
  a.tried.push(t.id);
- if(kept){a.best={fps:r.fps,low:r.low,gpu:r.gpu,set:Object.assign({},b?b.set:a.orig,t.set)};if(b&&t.set.resolution&&!t.up)a.lowered=true;}
+ if(kept){a.best={fps:r.fps,low:r.low,gpu:r.gpu,set:Object.assign({},b?b.set:a.base||a.orig,t.set)};if(b&&t.set.resolution&&!t.up)a.lowered=true;}
  autoNext(a);
  return kept;
 }

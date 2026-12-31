@@ -29,9 +29,13 @@ public class T {
     try{Core.install(az,target,(a,b)->false);ok(false,"");}catch(Core.Cancelled e){ok(new File(target,A+".exe").isFile()&&target.getParentFile().list().length==2,"existing copy survives cancel, temp cleaned");}
     zip(az,A+".exe|updated",A+"_Data/level0|x"); Core.install(az,target,go); ok(new String(Files.readAllBytes(new File(target,A+".exe").toPath())).equals("updated")&&!new File(target,"UnityPlayer.dll").exists(),"update replaces old files");
     for(String drv:new String[]{"turnip27.0.0","System","Turnip v26 R8"}) {
-      Core.Settings s=new Core.Settings(); s.driver=drv; s.fps=40; s.extraArgs="-force-d3d11"; File exe=new File("/storage/emulated/0/ThorGarage/games/alpha/"+A+".exe");
+      Core.Settings s=new Core.Settings(); s.driver=drv; s.fps=40; s.extraArgs="-force-d3d11"; // Use Android absolute paths even on Windows hosts.
+      String androidPath="/storage/emulated/0/ThorGarage/games/alpha/"+A+".exe";
+      File exe=new File(androidPath) {
+        @Override public String getAbsolutePath() { return androidPath; }
+      };
       String txt=Core.shortcut("Night-Runners Private Alpha",exe,1,s,"3,4,5,6,7"); parse(txt);
-      ok(path.replace("\"","").equals(exe.getPath()),"Winlator reads exe path ("+drv+")");
+      ok(path.replace("\"","").equals(androidPath),"Winlator reads exe path ("+drv+")");
       ok(kv(extra.get("graphicsDriverConfig"),";").get("version").equals(drv),"driver arrives as "+drv);
       ok(kv(extra.get("dxwrapperConfig"),",").get("framerate").equals("40"),"frame cap arrives");
       if(drv.equals("System")) System.out.println("\n"+txt+"\n"+command()+"\n");

@@ -59,12 +59,12 @@ const mock=(o)=>{window.__o=Object.assign({alpha:true,prologue:true,winlator:tru
 
  // Auto Tune, from the first question to the finished tune
  p=await open(768,432);await p.click('[data-tab=performance]');await p.screenshot({path:out+'/auto-idle.png'});
- await p.click('[data-act=autoStart]');ok(/aim for/i.test(await p.innerText('.sheet')),'asks what to aim for');await p.click('.sheet [data-s="0"]');await p.waitForFunction(()=>__o.launched.length===1);
- const game=s=>{const c=44*({COMPATIBILITY:.6,INTERMEDIATE:.6,PERFORMANCE:1,EXTREME:1.1}[s.preset]);return{fps:c,low:Math.floor(c*.88),gpu:50}};let tests=0;
+ await p.evaluate(()=>{D.good.alpha={...tune(),resolution:'1280x720'};save()});await p.click('[data-act=autoStart]');ok(/aim for/i.test(await p.innerText('.sheet')),'asks what to aim for');await p.click('.sheet [data-s="1"]');await p.waitForFunction(()=>__o.launched.length===1);
+ const game=s=>{const c=50*({COMPATIBILITY:.6,INTERMEDIATE:.6,PERFORMANCE:1,EXTREME:1.1}[s.preset]);return{fps:c,low:Math.floor(c*.88),gpu:50}};let tests=0;
  while(await p.evaluate(()=>D.auto&&!D.auto.done)){if(++tests>9)throw Error('Auto Tune never ends');const s=await p.evaluate(()=>__o.launched[__o.launched.length-1][1]);if(s.fps!==0||!s.hud||!s.sampleId)throw Error('test launched with a cap or no id');
-  await p.evaluate(r=>{D.run.at-=60000;__o.sample=Object.assign({id:D.run.auto,state:'done'},r);save();onNative('resume',null)},game(s));await p.waitForSelector('.sheet');if(tests===1){ok(/Next: Use the Fast CPU mode/.test(await p.innerText('.sheet')),'says what comes next');await p.screenshot({path:out+'/auto-next.png'})}
+  await p.evaluate(r=>{D.run.at-=60000;__o.sample=Object.assign({id:D.run.auto,state:'done'},r);save();onNative('resume',null)},game(s));await p.waitForSelector('.sheet');if(tests===1){ok(/Next: Try Fast CPU mode/.test(await p.innerText('.sheet')),'says what comes next');await p.screenshot({path:out+'/auto-next.png'})}
   if(await p.evaluate(()=>!D.auto.done)){const c=await p.evaluate(()=>__o.launched.length);await p.click('.sheet [data-s="0"]');await p.waitForFunction(n=>__o.launched.length>n,c)}}
- ok(await p.evaluate(()=>tune().preset==='PERFORMANCE'&&tune().fps===30&&tune().resolution==='960x540'&&D.saved[0].name==='Auto Tune'),'finishes with the best tune in use and saved');await p.click('.sheet [data-s="1"]');ok(/Done/i.test(await p.innerText('#panel')),'shows the results');await p.screenshot({path:out+'/auto-done.png'});
+ ok(await p.evaluate(()=>tune().preset==='PERFORMANCE'&&tune().fps===40&&tune().resolution==='960x540'&&D.saved[0].name==='Auto Tune'),'finishes with the best tune in use and saved');ok(await p.evaluate(()=>D.good.alpha.resolution==='1280x720'),'short tests preserve the last proven tune');await p.click('.sheet [data-s="1"]');ok(/Done/i.test(await p.innerText('#panel')),'shows the results');await p.screenshot({path:out+'/auto-done.png'});
  const testing={run:{kind:'alpha',at:Date.now()-90000,asked:false,on:true,level:80,hot:38,auto:'5'},auto:{kind:'alpha',target:30,id:'5',bad:[],tried:['base'],runs:[{text:'Your tune as it is',fps:24.4,low:19,kept:true}],best:{fps:24.4,low:19,gpu:50,set:{resolution:'1280x720',preset:'INTERMEDIATE',bigCores:true,driver:'turnip27.0.0'}},trying:{id:'cpu',set:{preset:'PERFORMANCE'},text:'Use the Fast CPU mode'},done:false}};
  p=await open(768,432,{seed:JSON.stringify(testing)});ok(/no result/i.test(await p.innerText('.sheet')),'a test without a result asks what happened');await p.click('.sheet [data-s="1"]');ok(await p.evaluate(()=>D.memory.alpha.bad.includes('cpu')&&D.auto.trying.id!=='cpu'&&D.log[0].tune==='Auto Tune test'),'a crash is remembered and the next change comes up');
  for(const[state,want]of[['loading',/Waiting for the game/],['ready',/Start measuring/i],['measuring',/Seconds left/],['done',/Quit and continue/i]]){p=await open(496,432,{seed:JSON.stringify(testing),playing:true,sample:{id:'5',state,left:42,now:31,fps:33.4,low:28}},'#dash');ok(want.test(await p.innerText('.lcd'))&&await p.evaluate(()=>$('.lcd').scrollHeight<=$('.lcd').clientHeight+1),'phone during a test: '+state);await p.screenshot({path:out+'/auto-ph-'+state+'.png'});if(state==='ready'){await p.click('[data-act=sampleStart]');ok(await p.evaluate(()=>__o.sampled===1),'Start on the phone starts measuring')}}
@@ -170,4 +170,13 @@ const mock=(o)=>{window.__o=Object.assign({alpha:true,prologue:true,winlator:tru
  p=await open(496,432,{playing:true,seed:JSON.stringify(Object.assign(JSON.parse(kept3),{run:{kind:'alpha',at:Date.now(),on:true,auto:'x',level:90,hot:30}}))},'#dash');ok(await p.evaluate(()=>!__o.mirror&&!$('[data-page=live]')),'never during Auto Tune, so it measures the game alone');
  await p.evaluate(()=>{const d=load();delete d.run.auto;Native.setData(JSON.stringify(d));onNative('resume',null)});ok(await p.evaluate(()=>page==='live'&&!!__o.mirror),'and it opens when the test is over');
  p=await open(768,432,{});await p.click('[data-tab=setup]');await p.click('[data-part=screens]');ok(await p.getAttribute('[data-sw=map]','aria-checked')==='true','on by default');await p.click('[data-sw=map]');ok(await p.evaluate(()=>JSON.parse(Native.getData()).map===false),'one switch turns it off');
+ p=await open(768,432,{alpha:false,prologue:true});
+ ok(await p.isVisible('.steps .now'),'uninstalled selection offers import when other edition exists');
+ await p.click('[data-build=prologue]');
+ ok(await p.isVisible('[data-prof="0"]'),'installed edition still opens performance');
+ await p.evaluate(()=>{D.tunes.prologue.steady=true;save()});
+ await p.click('[data-prof="1"]');
+ ok(await p.evaluate(()=>!tune().steady && !tune().fps && !tune().frameGen),'high FPS clears pacing overrides and generation');
+ await p.evaluate(()=>{__o.playing=true; D.run={kind:'prologue',at:Date.now()-60000,on:true,asked:false,level:90,hot:35};save();onNative('resume',null)});
+ ok(await p.evaluate(()=>running()&&!D.run.asked),'returning beside a game keeps the active session');
  ok(!errs.length,'no script errors '+errs);console.log(n+' passed');await br.close()})().catch(e=>{console.error(e);process.exit(1)});
