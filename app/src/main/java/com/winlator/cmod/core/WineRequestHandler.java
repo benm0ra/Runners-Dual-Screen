@@ -50,6 +50,7 @@ public class WineRequestHandler {
                     }
                 }
             } catch (IOException e) {
+                com.thorgarage.launcher.RunLog.note("Links from the game can't open: " + e.getMessage());
             }
         });
     }

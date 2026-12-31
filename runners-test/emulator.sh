@@ -47,7 +47,7 @@ for i in $(seq 1 30); do [ "$(who)" = XServerDisplayActivity ] && break; sleep .
 expect "in game" "XServerDisplayActivity"
 adb shell input -d 1 tap 620 22; sleep .6
 expect "in game, after touching the phone" "XServerDisplayActivity"
-adb shell "input -d 1 tap 1085 1020; sleep .4; input -d 1 tap 600 500"; sleep 1.2
+adb shell "input -d 1 tap 620 1020; sleep .4; input -d 1 tap 600 500"; sleep 1.2
 expect "writing a memo" "DashActivity"
 adb shell input keyevent KEYCODE_BACK; sleep 1; [ "$(who)" = DashActivity ] && { adb shell input keyevent KEYCODE_BACK; sleep .8; }
 expect "after the memo" "XServerDisplayActivity"
@@ -59,7 +59,7 @@ adb shell cat /sdcard/RunnersDualScreen/logs/last-run.txt | head -20 | cut -c1-2
 grep -q "ProcessHelper: Process started" $O/log.txt && say "the engine got as far as starting Windows" || { echo "::error::The engine never started Windows."; BAD=1; }
 adb shell dumpsys activity processes | grep -i "anr" | head -5
 # A frozen app says where it was stuck, and how busy the machine was, so a slow machine can be told from a real freeze.
-if grep -qi "ANR in $P" $O/log.txt; then BAD=1; grep -i -A8 "ANR in $P" $O/log.txt | cut -c1-200; adb shell 'F=$(ls -t /data/anr/* | head -1); sed -n "/\"main\" /,/^$/p" "$F" | head -45' | cut -c1-200; fi
+if grep -qi "ANR in $P" $O/log.txt; then BAD=1; grep -i -A8 "ANR in $P" $O/log.txt | cut -c1-200; adb shell 'F=$(ls -t /data/anr/* | head -1); sed -n "/\"main\" /,/^$/p" "$F" | head -40; sed -n "/\"RenderThread\" /,/^$/p" "$F" | head -24' | cut -c1-200; fi
 adb shell "ls $DATA/no_backup/saves/alpha" | grep -q "save.zip" && say "progress was backed up when the game closed" || { echo "::error::No save backup."; adb shell "grep saveNote $X"; BAD=1; }
 sleep 10; expect "back in the launcher after the game" "MainActivity DashActivity"
 
@@ -104,11 +104,11 @@ say "a part of the game on the phone"
 adb shell am force-stop $P; adb shell "sed 's#\(<string name=\"data\">{\)#\1\&quot;part\&quot;:[0.5,0.5,0.4,0.4],#' $X > /data/local/tmp/g.xml && cat /data/local/tmp/g.xml > $X; grep -o 'part[^]]*]' $X | head -2"
 adb logcat -c; adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity > /dev/null; sleep 12
 ui tap "skip|hide|later|got it" 3 > /dev/null; ui tap "launch private alpha" 10
-for i in $(seq 1 24); do sleep 1; adb shell "grep -h 'on the phone' /sdcard/RunnersDualScreen/logs/last-run.txt" | grep . && break; done
+for i in $(seq 1 24); do sleep .5; adb shell "grep -h 'on the phone' /sdcard/RunnersDualScreen/logs/last-run.txt" | grep . && break; done
 adb shell "grep -q 'on the phone works' /sdcard/RunnersDualScreen/logs/last-run.txt" && say "the game's screen was copied to the phone" || { echo "::warning::Nothing was copied to the phone."; who; adb shell "tail -5 /sdcard/RunnersDualScreen/logs/last-run.txt"; adb logcat -d | grep -iE "PixelCopy|chromium.*(rror)" | tail -8 | cut -c1-250; }
 # What Windows sends when the game opens a web page: 1, the length, the address.
 adb shell "printf '\\000\\000\\000\\001\\000\\000\\000\\023https://example.com' | nc -w 2 127.0.0.1 20000"; sleep 2
-adb shell "grep -h 'web page' /sdcard/RunnersDualScreen/logs/last-run.txt" | grep "Opened a web page" && say "the game's web page opened in the real browser" || { echo "::warning::The web page didn't open."; who; }
+adb shell "grep -h 'web page' /sdcard/RunnersDualScreen/logs/last-run.txt" | grep "Opened a web page" && say "the game's web page opened in the real browser" || { echo "::warning::The web page didn't open."; who; adb shell "cat /proc/net/tcp /proc/net/tcp6 | grep -i ':4E20'; tail -4 /sdcard/RunnersDualScreen/logs/last-run.txt"; adb logcat -d | grep -E "WineRequestHandler|START u0" | tail -6 | cut -c1-250; }
 adb exec-out screencap -p > $O/browser.png; adb shell am force-stop com.android.chrome
 crashed; sleep 12
 say "uninstalling, then installing again"
