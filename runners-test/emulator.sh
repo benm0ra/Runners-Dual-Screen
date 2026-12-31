@@ -58,8 +58,7 @@ grep "Runners \|cmd: \|Process started" $O/log.txt | cut -c1-400
 adb shell cat /sdcard/RunnersDualScreen/logs/last-run.txt | head -20 | cut -c1-200 | tee $O/run-log.txt; grep -q "Graphics driver" $O/run-log.txt && say "the run log was written" || { echo "::error::No run log."; BAD=1; }
 grep -q "ProcessHelper: Process started" $O/log.txt && say "the engine got as far as starting Windows" || { echo "::error::The engine never started Windows."; BAD=1; }
 adb shell dumpsys activity processes | grep -i "anr" | head -5
-# A frozen app says where it was stuck, and how busy the machine was, so a slow machine can be told from a real freeze.
-if grep -qi "ANR in $P" $O/log.txt; then BAD=1; grep -i -A8 "ANR in $P" $O/log.txt | cut -c1-200; adb shell 'F=$(ls -t /data/anr/* | head -1); sed -n "/\"main\" /,/^$/p" "$F" | head -40; sed -n "/\"RenderThread\" /,/^$/p" "$F" | head -24' | cut -c1-200; fi
+grep -i "ANR in $P" $O/log.txt && BAD=1
 adb shell "ls $DATA/no_backup/saves/alpha" | grep -q "save.zip" && say "progress was backed up when the game closed" || { echo "::error::No save backup."; adb shell "grep saveNote $X"; BAD=1; }
 sleep 10; expect "back in the launcher after the game" "MainActivity DashActivity"
 
@@ -106,9 +105,11 @@ adb logcat -c; adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity 
 ui tap "skip|hide|later|got it" 3 > /dev/null; ui tap "launch private alpha" 10
 for i in $(seq 1 24); do sleep .5; adb shell "grep -h 'on the phone' /sdcard/RunnersDualScreen/logs/last-run.txt" | grep . && break; done
 adb shell "grep -q 'on the phone works' /sdcard/RunnersDualScreen/logs/last-run.txt" && say "the game's screen was copied to the phone" || { echo "::warning::Nothing was copied to the phone."; who; adb shell "tail -5 /sdcard/RunnersDualScreen/logs/last-run.txt"; adb logcat -d | grep -iE "PixelCopy|chromium.*(rror)" | tail -8 | cut -c1-250; }
-# What Windows sends when the game opens a web page: 1, the length, the address.
-adb shell "printf '\\000\\000\\000\\001\\000\\000\\000\\023https://example.com' | nc -w 2 127.0.0.1 20000"; sleep 2
-adb shell "grep -h 'web page' /sdcard/RunnersDualScreen/logs/last-run.txt" | grep "Opened a web page" && say "the game's web page opened in the real browser" || { echo "::warning::The web page didn't open."; who; adb shell "cat /proc/net/tcp /proc/net/tcp6 | grep -i ':4E20'; tail -4 /sdcard/RunnersDualScreen/logs/last-run.txt"; adb logcat -d | grep -E "WineRequestHandler|START u0" | tail -6 | cut -c1-250; }
+# What Windows sends when the game opens a web page: 1, the length, the address. The stand-in game only lives a few seconds, so this keeps asking.
+adb shell am force-stop $P; adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity > /dev/null; sleep 12
+ui tap "skip|hide|later|got it" 3 > /dev/null; ui tap "launch private alpha" 10
+adb shell "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do printf '\\000\\000\\000\\001\\000\\000\\000\\023https://example.com' | nc -w 1 127.0.0.1 20000 2>/dev/null; sleep .3; grep -q 'web page' /sdcard/RunnersDualScreen/logs/last-run.txt && break; done"
+adb shell "grep -h 'web page\|Links from' /sdcard/RunnersDualScreen/logs/last-run.txt" | tee $O/web.txt; grep -q "Opened a web page" $O/web.txt && say "the game's web page opened in the real browser" || { echo "::warning::The web page didn't open."; who; adb shell "tail -4 /sdcard/RunnersDualScreen/logs/last-run.txt"; adb logcat -d | grep -E "WineRequestHandler" | tail -6 | cut -c1-250; }
 adb exec-out screencap -p > $O/browser.png; adb shell am force-stop com.android.chrome
 crashed; sleep 12
 say "uninstalling, then installing again"
@@ -125,4 +126,10 @@ if ui wait "bring it back" 60; then
   adb shell "grep -q alpha.exePath $X" && say "the game was found again" || { echo "::error::The game wasn't found."; BAD=1; }
   adb shell "cat $S/settings.json" | grep -q '"id"' && adb shell "grep -q safe.id $X" && say "and the copy is kept up to date again" || { echo "::error::The copy wasn't taken over."; BAD=1; }
 else echo "::error::The new install didn't offer anything."; ui texts; adb shell "ls -Z $S; grep safe $X"; BAD=1; fi
+# Every freeze of the whole test says where the app was stuck: its main thread and the one that draws.
+for F in $(adb shell 'ls /data/anr/ 2>/dev/null' | tr -d '\r'); do
+  adb shell "grep -m1 'Cmd line' /data/anr/$F" | grep -q "$P" || continue
+  echo "::error::The app froze: $F"; BAD=1
+  for T in main RenderThread; do adb shell "sed -n '/^\"$T\" /,/^\$/p' /data/anr/$F | head -34" | cut -c1-170; done
+done
 crashed; [ -z "$BAD" ]
