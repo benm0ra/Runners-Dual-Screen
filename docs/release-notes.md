@@ -8,7 +8,7 @@ Runners Dual Screen is a launcher for playing Night-Runners on the AYN Thor, wit
 3. Install the APK, open it and follow the three steps. The first launch takes a few minutes to set up.
 
 ### New in 1.12
-- **A likely fix for the crash while driving.** The game crashed twice on a real Thor, after 11 minutes and after one, both on Max FPS. The Extreme CPU mode turned off a protection that keeps the processor cores in step, and so did Fast, which four of the five old profiles used. Both new modes keep it on. With it on, the same game drove for more than five minutes without a crash.
+- **A likely fix for the crash while driving.** The game crashed twice on a real Thor, after 11 minutes and after one, both on Max FPS. The Extreme CPU mode turned off a protection that keeps the processor cores in step, and so did Fast, which four of the five old profiles used. Both new modes keep it on. With it on, the same game ran for over 17 minutes without a crash, about four of them driving and the rest parked on the road.
 - **Two modes instead of five profiles.** Steady 30 (540p sharpened, held at 30) and High FPS (480p sharpened, no cap). Resolution, frame cap and the FPS counter sit right below, and everything else is under More settings. Your own settings and saved tunes stay.
 - **The mouse arrow hides itself** when nobody moves it.
 - **Fixed: the game crashed on a missing Windows function,** which it seems to call when it closes. The app adds that function to its own Wine. Your game files aren't changed.
