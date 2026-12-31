@@ -35,9 +35,9 @@ ui tap "install it"
 if ui wait "$INSTALLER" 40; then
   say "Android's installer opened"; ui texts
   # writing a memo on the phone hands the controls back to the launcher afterwards, which must not cover the installer
-  adb shell "input -d 1 tap 1085 1020; sleep 1; input -d 1 tap 600 500; sleep 2; input -d 1 keyevent KEYCODE_BACK; sleep 1; input -d 1 keyevent KEYCODE_BACK"; sleep 3
+  adb shell "input -d 1 tap 542 510; sleep 1; input -d 1 tap 300 250; sleep 2; input -d 1 keyevent KEYCODE_BACK; sleep 1; input -d 1 keyevent KEYCODE_BACK"; sleep 3
   where | grep Resumed | grep -qi installer && say "using the phone leaves the installer open" || stuck "Using the phone closed the installer."
-  adb shell input -d 0 tap 960 380 # the dialog's title, so the main screen is the one being read again
+  adb shell input -d 0 tap 480 190 # the dialog's title, so the main screen is the one being read again
   ui wait "$INSTALLER" 10 || { ui tap "install it"; ui wait "$INSTALLER" 30; }
   ui tap "$INSTALLER"
 else stuck "Android's installer didn't open."; fi

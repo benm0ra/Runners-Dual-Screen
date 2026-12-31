@@ -37,17 +37,17 @@ adb logcat -c
 adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity; sleep 12
 launched() { adb shell "ls /sdcard/RunnersDualScreen/launch/" 2>/dev/null | grep -q desktop; }
 applog() { adb logcat -d --pid="$(adb shell pidof $P | tr -d '\r')" | cut -c1-300 | grep -v "HostConnection\|EGL_emulation\|gralloc" | tail -${1:-60}; }
-PID=$(adb shell pidof $P | tr -d "\r")
+settled; PID=$(adb shell pidof $P | tr -d "\r")
 expect "menu, untouched" "MainActivity"
-adb shell input -d 1 tap 620 22; sleep 2
+adb shell input -d 1 tap 310 11; sleep 2
 expect "menu, after touching the phone" "MainActivity DashActivity"
 adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb exec-out screencap -p > $O/ready.png; adb shell input keyevent KEYCODE_BUTTON_A
 # This emulator can't run the engine's ARM libraries, so the game screen closes by itself after about 9 seconds. Everything is checked before that.
 for i in $(seq 1 30); do [ "$(who)" = XServerDisplayActivity ] && break; sleep .3; done
 expect "in game" "XServerDisplayActivity"
-adb shell input -d 1 tap 620 22; sleep .6
+adb shell input -d 1 tap 310 11; sleep .6
 expect "in game, after touching the phone" "XServerDisplayActivity"
-adb shell "input -d 1 tap 620 1020; sleep .4; input -d 1 tap 600 500"; sleep 1.2
+adb shell "input -d 1 tap 310 510; sleep .4; input -d 1 tap 300 250"; sleep 1.2
 expect "writing a memo" "DashActivity"
 adb shell input keyevent KEYCODE_BACK; sleep 1; [ "$(who)" = DashActivity ] && { adb shell input keyevent KEYCODE_BACK; sleep .8; }
 expect "after the memo" "XServerDisplayActivity"
@@ -86,10 +86,10 @@ adb shell "grep -A6 '^Try 1' /sdcard/RunnersDualScreen/logs/report.txt" | cut -c
 [ -n "$ASIDE" ] && [ "$(adb shell cat $V/intro.mp4 | tr -d '\r')" = video ] && say "the game's video was set aside for one try and put back" || { echo "::error::The video: aside '$ASIDE'"; adb shell ls -l $V; BAD=1; }
 say "stopping a search from the phone"
 adb shell am force-stop $P; adb shell am start -W -n $P/com.thorgarage.launcher.MainActivity > /dev/null; sleep 12
-[ "$(who)" = MainActivity ] || adb shell input -d 0 tap 700 60
+[ "$(who)" = MainActivity ] || adb shell input -d 0 tap 350 30
 adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb shell input keyevent KEYCODE_BUTTON_A; sleep 35
 adb shell input keyevent KEYCODE_BUTTON_A; for i in $(seq 1 40); do [ "$(who)" = XServerDisplayActivity ] && break; sleep .3; done
-sleep 1.5; adb shell input -d 1 tap 620 590; sleep 30
+sleep 1.5; adb shell input -d 1 tap 310 295; sleep 30
 adb exec-out screencap -p > $O/find-stopped.png
 [ $(($(tries stopped)+$(tries failed))) = 1 ] && find | grep -q '"on":false' && say "Stop on the phone ended it" || { echo "::error::Stop didn't end the search."; find | cut -c1-600; BAD=1; }
 adb logcat -d > $O/log.txt; crashed
