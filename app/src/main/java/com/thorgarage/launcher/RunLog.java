@@ -62,6 +62,7 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
             dir().mkdirs();
             first().renameTo(before()); // so a crash can still be looked at after one more launch
             rest().delete();
+            for (String n : new String[] {"game", "game-crash"}) new File(dir(), n + ".txt").renameTo(new File(dir(), n + "-before.txt"));
             log.out = new FileWriter(first(), false);
         } catch (IOException e) { log.out = null; } // logging must never stop a launch
         Thread t = new Thread(new Runnable() { public void run() { log.follow(); } }, "RunWatch");
@@ -193,19 +194,21 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
     }
 
     private long minuteAt, secondAt;
-    private int minute, second, lowest, seconds;
+    private int minute, second, lowest;
+    private float seconds;
     /** One line a minute with the real speed, so a report shows it. Seconds without any picture are loading screens and don't count. */
     private void speed(long count) {
         long now = android.os.SystemClock.elapsedRealtime();
         if (minuteAt == 0) { minuteAt = secondAt = now; lowest = Integer.MAX_VALUE; }
         second += count;
         if (now - secondAt >= 1000) {
-            if (second > 0 && now - secondAt < 1500) { minute += second; seconds++; lowest = Math.min(lowest, second); }
+            float took = (now - secondAt) / 1000f;
+            if (second > 0 && took < 1.5f) { minute += second; seconds += took; lowest = Math.min(lowest, Math.round(second / took)); }
             secondAt = now; second = 0;
         }
         if (now - minuteAt < 60_000) return;
-        if (seconds > 10) note("Speed: " + Math.round(minute / (float) seconds) + " FPS on average, " + lowest + " at worst");
-        minuteAt = now; minute = seconds = 0; lowest = Integer.MAX_VALUE;
+        if (seconds > 10) note("Speed: " + Math.round(minute / seconds) + " FPS on average, " + lowest + " at worst");
+        minuteAt = now; minute = 0; seconds = 0; lowest = Integer.MAX_VALUE;
     }
 
     /** The person stops the search from either screen. */
@@ -258,13 +261,13 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
         } }, "GameLog");
         t.start();
     }
-    /** The game's options, such as its graphics quality. Only whole numbers, so nothing personal like a name goes along. */
+    /** The game's options, such as its graphics quality. Only numbers, so nothing personal like a name goes along. */
     private static void keepGameSettings(File reg, File to) {
         try (BufferedReader r = new BufferedReader(new FileReader(reg)); FileWriter w = new FileWriter(to, false)) {
             boolean in = false;
             for (String l; (l = r.readLine()) != null; ) {
                 if (l.startsWith("[")) in = l.toUpperCase(java.util.Locale.ROOT).contains("PLANET JEM");
-                else if (in && l.contains("\"=dword:")) w.write(l + "\n");
+                else if (in && (l.contains("\"=dword:") || l.contains("\"=hex(4):"))) w.write(l + "\n");
             }
         } catch (IOException ignored) {}
     }
@@ -314,6 +317,7 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
         if (line == null || line.startsWith("_r_debug")) return;
         if (line.length() > 600) line = line.substring(0, 600);
         write(line);
+        if (!crashed && (line.startsWith("wine: Unhandled ") || line.startsWith("wine: Unimplemented function "))) { crashed = true; note("Something crashed. The line above says what"); }
         if (!watch.settled()) watch.line(time(), line); // once the game runs, nobody needs its lines weighed
     }
 
@@ -328,7 +332,7 @@ public final class RunLog implements com.winlator.cmod.core.Callback<String> {
             if (!saving) { saving = true; UI.postDelayed(new Runnable() { public void run() { flush(); } }, 500); }
         } catch (IOException e) { out = null; }
     }
-    private boolean saving;
+    private boolean saving, crashed;
 
     private synchronized void flush() {
         saving = false;

@@ -6,6 +6,7 @@ import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 /**
  * Night-Runners calls UiaDisconnectAllProviders, which tells screen readers that the game is closing. Proton 11's
@@ -34,7 +35,7 @@ public final class WineFix {
         try (RandomAccessFile file = new RandomAccessFile(f, "rw")) {
             ByteBuffer d = read(file, LIST, 40);
             int count = d.getInt(20), functions = d.getInt(28), names = d.getInt(32), numbers = d.getInt(36);
-            if (count != COUNT || !empty(read(file, CODE, 16)) || !empty(read(file, FREE, 0xaa000 - FREE))) return false;
+            if (count != COUNT) return false;
             ByteBuffer f0 = read(file, functions, COUNT * 4), n0 = read(file, names, COUNT * 4), o0 = read(file, numbers, COUNT * 2);
             int at = 0;
             while (at < COUNT && !name(file, n0.getInt(at * 4)).equals(BEFORE)) at++; // Windows looks names up in alphabetical order
@@ -48,8 +49,11 @@ public final class WineFix {
             for (int i = 0; i <= COUNT; i++) b.putInt(i == at ? text : n0.getInt((i < at ? i : i - 1) * 4));
             for (int i = 0; i <= COUNT; i++) b.putShort(i == at ? COUNT : o0.getShort((i < at ? i : i - 1) * 2));
 
-            write(file, CODE, new byte[] {0x31, (byte) 0xc0, (byte) 0xc3}); // xor eax,eax; ret
-            write(file, FREE, b.array());
+            byte[] code = Arrays.copyOf(new byte[] {0x31, (byte) 0xc0, (byte) 0xc3}, 16), list = Arrays.copyOf(b.array(), 0xaa000 - FREE); // xor eax,eax; ret
+            // Only ever into empty space, or over what an earlier try left there when it was cut short.
+            if (!freeFor(read(file, CODE, code.length).array(), code) || !freeFor(read(file, FREE, list.length).array(), list)) return false;
+            write(file, CODE, code);
+            write(file, FREE, list);
             file.getFD().sync();
             // The list itself goes last, so a write that is cut short leaves the file as it was.
             d.putInt(20, COUNT + 1).putInt(24, COUNT + 1).putInt(28, newF).putInt(32, newN).putInt(36, newO);
@@ -65,7 +69,7 @@ public final class WineFix {
         return ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN);
     }
     private static void write(RandomAccessFile f, int at, byte[] b) throws IOException { f.seek(at); f.write(b); }
-    private static boolean empty(ByteBuffer b) { for (byte x : b.array()) if (x != 0) return false; return true; }
+    private static boolean freeFor(byte[] there, byte[] mine) { for (int i = 0; i < there.length; i++) if (there[i] != 0 && there[i] != mine[i]) return false; return true; }
     private static String name(RandomAccessFile f, int at) throws IOException {
         byte[] b = read(f, at, 64).array();
         int n = 0;

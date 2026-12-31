@@ -34,6 +34,14 @@ public class WineFixTest {
         ok(after.equals(before), "all " + before.size() + " others lead where they did");
         ok(list(was, 0xa2fe8).equals(list(now, 0xa2fe8)), "the list for ARM programs is untouched");
         ok(now.length == was.length && !WineFix.patch(f.toFile()) && Arrays.equals(now, Files.readAllBytes(f)), "a second launch changes nothing");
+        byte[] half = now.clone();
+        System.arraycopy(was, 0xa3da0, half, 0xa3da0, 40);          // the last step never happened
+        Arrays.fill(half, 0xa9400 + 500, 0xa9400 + 900, (byte) 0);  // and neither did part of the one before
+        Files.write(f, half);
+        ok(WineFix.patch(f.toFile()) && Arrays.equals(now, Files.readAllBytes(f)), "a launch that was cut short is finished by the next");
+        byte[] taken = was.clone(); taken[0xa9400 + 40] = 99;
+        Files.write(f, taken);
+        ok(!WineFix.patch(f.toFile()) && Arrays.equals(taken, Files.readAllBytes(f)), "and space that is in use is never written over");
         was[200000] ^= 1; byte[] other = Arrays.copyOf(was, was.length + 1);
         Files.write(f, other);
         ok(!WineFix.patch(f.toFile()) && Arrays.equals(other, Files.readAllBytes(f)), "another version is left alone");
