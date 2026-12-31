@@ -21,6 +21,16 @@ public class WineFixTest {
         }
         return all;
     }
+    static int word(byte[] f, int at) { return ByteBuffer.wrap(f).order(ByteOrder.LITTLE_ENDIAN).getInt(at); }
+    /** The same rule as FEX: inside a section marked as code, and before its listed end. */
+    static boolean runs(byte[] f, int at) {
+        int pe = word(f, 0x3c), first = pe + 24 + (word(f, pe + 20) & 0xffff);
+        for (int s = first, n = (word(f, pe + 6) & 0xffff); n > 0; n--, s += 40)
+            if ((word(f, s + 36) & 0x20000000) != 0 && at >= word(f, s + 12) && at + 16 <= word(f, s + 12) + word(f, s + 8)) return true;
+        return false;
+    }
+    /** Follows the jump from the x64 door to the ARM code behind it. */
+    static int jump(byte[] f, int at) { while ((f[at] & 255) != 0xe9) at++; return at + 5 + word(f, at + 1); }
     public static void main(String[] a) throws Exception {
         Path dir = Files.createTempDirectory("wine"), f = dir.resolve("x.dll");
         byte[] was = Files.readAllBytes(Paths.get(a[0]));
@@ -30,7 +40,10 @@ public class WineFixTest {
         TreeMap<String, Integer> before = list(was, 0xa3da0), after = list(now, 0xa3da0);
         Integer code = after.remove(WineFix.NAME);
         ok(code != null && !before.containsKey(WineFix.NAME), "the missing function is there now");
-        ok((now[code] & 255) == 0x31 && (now[code + 1] & 255) == 0xc0 && (now[code + 2] & 255) == 0xc3, "and returns no error");
+        ok(code.equals(before.get(WineFix.SAME)), "it leads to a function that was already there");
+        ok(runs(now, code) && !runs(now, 0x60640), "in the part of the file that is allowed to run, unlike in 1.12");
+        int body = jump(now, code);
+        ok(word(now, body + 0x30) == 0x52800020 && word(now, body + 0x34) == 0xf84107fe && word(now, body + 0x38) == 0xd65f03c0, "which returns 1, a success");
         ok(after.equals(before), "all " + before.size() + " others lead where they did");
         ok(list(was, 0xa2fe8).equals(list(now, 0xa2fe8)), "the list for ARM programs is untouched");
         ok(now.length == was.length && !WineFix.patch(f.toFile()) && Arrays.equals(now, Files.readAllBytes(f)), "a second launch changes nothing");
@@ -39,6 +52,12 @@ public class WineFixTest {
         Arrays.fill(half, 0xa9400 + 500, 0xa9400 + 900, (byte) 0);  // and neither did part of the one before
         Files.write(f, half);
         ok(WineFix.patch(f.toFile()) && Arrays.equals(now, Files.readAllBytes(f)), "a launch that was cut short is finished by the next");
+        byte[] old = now.clone(); // what 1.12 left behind
+        ByteBuffer o = ByteBuffer.wrap(old).order(ByteOrder.LITTLE_ENDIAN);
+        o.putInt(o.getInt(0xa3da0 + 28) + 98 * 4, 0x60640);
+        old[0x60640] = 0x31; old[0x60641] = (byte) 0xc0; old[0x60642] = (byte) 0xc3;
+        Files.write(f, old);
+        ok(WineFix.patch(f.toFile()) && list(Files.readAllBytes(f), 0xa3da0).get(WineFix.NAME).equals(code) && !WineFix.patch(f.toFile()), "what 1.12 got wrong is put right, once");
         byte[] taken = was.clone(); taken[0xa9400 + 40] = 99;
         Files.write(f, taken);
         ok(!WineFix.patch(f.toFile()) && Arrays.equals(taken, Files.readAllBytes(f)), "and space that is in use is never written over");
